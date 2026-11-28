@@ -326,6 +326,20 @@ textarea.field-control { min-height: 84px; resize: vertical; }
   #layout-type { font-size: 0.875rem; }
 }
 
+/* Wider screens give the extra room to the preview card */
+@media (min-width: 1280px) {
+  .workspace-grid { grid-template-columns: minmax(0, 1fr) minmax(330px, 1fr) !important; }
+  .workspace-grid.text-collapsed { grid-template-columns: minmax(0, 1fr) minmax(330px, 1.15fr) !important; }
+  /* Keep the whole card on screen beside the Previous / Next bar */
+  .carousel-card { max-width: max(498px, calc((100vh - 7.5rem) * 0.8)); margin-inline: auto; }
+}
+@media (min-width: 1536px) {
+  main.workspace-main { max-width: 1720px; }
+  .workspace-grid { grid-template-columns: minmax(0, 0.9fr) minmax(330px, 1.1fr) !important; }
+  .workspace-grid.text-collapsed { grid-template-columns: minmax(0, 0.85fr) minmax(330px, 1.15fr) !important; }
+  header .max-w-7xl { max-width: 1720px; }
+}
+
 @media (max-width: 1023px) {
   .workspace-grid { grid-template-columns: 1fr !important; }
   .preview-area { order: -1; }
@@ -344,7 +358,7 @@ textarea.field-control { min-height: 84px; resize: vertical; }
   </div>
 </header>
 
-<main class="w-full max-w-7xl mx-auto px-5 py-7 md:px-10 md:py-10">
+<main class="workspace-main w-full max-w-7xl mx-auto px-5 py-7 md:px-10 md:py-10">
   <div class="workspace-grid grid grid-cols-[minmax(0,1.08fr)_minmax(330px,.92fr)] gap-7 xl:gap-12">
     
     <!-- LEFT PANEL: Editor -->
@@ -426,12 +440,12 @@ textarea.field-control { min-height: 84px; resize: vertical; }
             <div class="flex gap-2">
               <select id="photo-frame" class="field-control bg-[#fffaf0] text-[#10191d] min-w-0">
                 <option value="none">None (edge to edge)</option>
-                <option value="white">White polaroid</option>
-                <option value="cream">Cream polaroid</option>
-                <option value="black">Black polaroid</option>
-                <option value="gold">Gold polaroid</option>
-                <option value="teal">Teal polaroid</option>
-                <option value="blue">Blue polaroid</option>
+                <option value="white">White frame</option>
+                <option value="cream">Cream frame</option>
+                <option value="black">Black frame</option>
+                <option value="gold">Gold frame</option>
+                <option value="teal">Teal frame</option>
+                <option value="blue">Blue frame</option>
                 <option value="custom">Custom colour…</option>
               </select>
               <input type="color" id="frame-color" value="#e8c7c0" aria-label="Custom frame colour" title="Pick the frame colour" class="hidden shrink-0 w-12 h-auto rounded-[10px] border border-[#0c3150]/20 bg-[#fffaf0] p-1 cursor-pointer">
@@ -670,7 +684,7 @@ const BORDER_COLORS = {
   blue: "rgba(12, 49, 80, 0.8)"
 };
 
-// The polaroid mat that fills from the card's edge in to the photo
+// The frame mat that fills from the card's edge in to the photo
 const FRAME_COLORS = { white: "#fbf9f4", cream: "#efe3c6", black: "#151515", gold: "#c89834", teal: "#1e8885", blue: "#0c3150" };
 
 // The slide's frame colour, or null for no frame. "custom" uses the colour picked for that slide.
@@ -1036,12 +1050,12 @@ function restorePhotoLook(slide, layout) {
 
 const CONTRAST_COLOURS = { standard: "#10191d", cream: "#fffaf0", gold: "#c89834", teal: "#1e8885", blue: "#0c3150" };
 
-// Where each photo sits, as fractions of the card. A polaroid frame insets the photos and leaves a deeper margin at the bottom.
+// Where each photo sits, as fractions of the card. A frame insets the photos by the same distance on every side.
 function getPhotoRects(slide) {
   const framed = !!getFrameColor(slide);
   const side = framed ? 0.05 : 0;   // of the width
   const top = framed ? 0.04 : 0;    // of the height, the same distance as the sides on a 4:5 card
-  const bottom = framed ? 0.16 : 0;
+  const bottom = top;
   const width = 1 - side * 2;
   if (slide.layout === "stacked") {
     const gap = framed ? 0.015 : 0;
