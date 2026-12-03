@@ -1,17 +1,17 @@
 # Editorial Carousel Storyboard
 
-A single-file web app for designing Instagram portrait carousels (4:5). Open `carousel.html` in a browser — no build step or server required.
+A browser app for designing Instagram portrait carousels (4:5). Open `carousel.html` in a browser: no server required. The page is `carousel.html`, the script `carousel.js`, and the styles `carousel.css` plus the built `tailwind.css`.
 
 Edit copy and layout on the left, preview the live 4:5 card on the right, reorder slides in the thumbnail rail, then export PNG slides or a JSON project backup.
 
 ## Run it
 
 - **Live site (GitHub Pages):** [https://raynew.github.io/editorial-carousel-storyboard/](https://raynew.github.io/editorial-carousel-storyboard/)
-- **Local:** open `carousel.html` in a modern browser (Chrome, Edge, or Firefox). No build step.
+- **Local:** open `carousel.html` in a modern browser (Chrome, Edge, or Firefox). After changing Tailwind classes, rebuild `tailwind.css` (see the [main README](../README.md#changing-tailwind-classes)).
 
 Photos stay in memory as data URLs. Saving the project writes them into the JSON file so the backup is self-contained.
 
-CDN assets (Tailwind, Lucide, Google Fonts) need a network connection the first time the page loads.
+The page loads nothing from other sites. The fonts are in `fonts/` (latin, latin-ext and other subsets, as Google Fonts serves them, under the SIL Open Font License or Apache License in `fonts/licences/`), so the editor works offline and visitors' browsers don't contact Google.
 
 ## Slide data
 
@@ -97,6 +97,24 @@ The textures (cream paper, watercolour wash, riso glow, gold-vein marble, terraz
 ### Moving text
 
 Drag any text piece on the preview to move it. It can't be dragged off the card. Double-click a piece, or use **Reset text positions**, to put it back. Offsets are stored per slide in `textOffsets` and applied to the export.
+
+### Review mode
+
+A read-only view of the deck for people giving feedback: one slide at a time, filling the window, with no editing controls. Move between slides with the arrow buttons, the dots, the ← / → keys (Home and End jump to the ends), or by swiping on the card. On phones the arrow buttons are hidden and you swipe.
+
+There are three ways in:
+
+| How | What it shows |
+| --- | --- |
+| **Review mode** button in the header | The slides you're editing, starting on the open slide. **Back to editor** or Esc returns you to the editor, on the slide you were viewing. |
+| `carousel.html?project=<url>` | Loads a project saved with **Save Project** from that address and shows it. There's no way into the editor from here. |
+| `carousel.html?review` | Asks the reviewer to open a project file from their computer. The file stays in the browser and isn't uploaded. |
+
+The `?project=` address must be `http` or `https`, and the site hosting the file has to allow other sites to read it (CORS), unless the file is on the same site as the editor. Nextcloud public share links don't allow this by default. If loading fails, the page says so and offers to open the file from the computer instead.
+
+Projects opened in review mode keep only photos embedded in the file (`data:image/…`). Any other photo address is dropped, so opening a project link never makes the reviewer's browser fetch files from elsewhere.
+
+Functions: `parseProject(text)` checks and cleans a project, `openReview({ fromEditor })` and `closeReview()` enter and leave the mode, `renderReview()` paints the review card with `paintCard`, and `loadReviewFromUrl(url)` fetches a project from a link.
 
 ### `findDuplicatePhotos()`
 
@@ -228,4 +246,4 @@ Keep **Download Carousel** for lossless local PNGs regardless of Instagram.
 
 - Export size is 2160×2700 (4:5 at a high Instagram-friendly resolution).
 - Browsers may prompt once per PNG; allow multiple downloads if asked.
-- Lucide is loaded on `DOMContentLoaded` if present; the UI does not depend on icons to work.
+- Keep script in `carousel.js` and out of the page: no `<script>` blocks and no `onclick=`-style attributes in `carousel.html`. Sites with a strict content security policy, such as Nextcloud, block script written into the page.

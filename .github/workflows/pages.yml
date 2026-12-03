@@ -15,9 +15,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # carousel-editor/tailwind.css is built from the class names in the editor and committed. Rebuild it and stop
+  # the deploy if it differs, so a class added without running "npm run build:css" can't go live unstyled.
+  # This runs in its own job so node_modules never ends up in the uploaded site.
+  check-css:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Tailwind
+        run: npm ci
+      - name: Rebuild CSS and compare
+        run: |
+          npm run build:css
+          git diff --exit-code -- carousel-editor/tailwind.css || {
+            echo "::error file=carousel-editor/tailwind.css::tailwind.css is out of date. Run 'npm run build:css' and commit the result."
+            exit 1
+          }
+
   # Upload and deploy are separate jobs, as in GitHub's own Pages workflow: when deploy-pages ran in the
   # same job straight after the upload, GitHub sometimes hadn't registered the artifact yet and the deploy failed.
   build:
+    needs: check-css
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository

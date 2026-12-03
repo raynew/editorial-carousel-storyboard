@@ -1,0 +1,401 @@
+:root {
+  --cream: #f7f0df;
+  --paper: #fffaf0;
+  --ink: #10191d;
+  --blue: #0c3150;
+  --teal: #1e8885;
+  --gold: #c89834;
+  --muted: #617078;
+  --line: rgba(12, 49, 80, 0.18);
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  width: 100%;
+  min-height: calc(100 * min(var(--vh, 1vh), 1vh));
+  background: var(--cream);
+  color: var(--ink);
+  font-family: "Libre Franklin", sans-serif;
+}
+
+button, input, textarea, select { font: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 3px solid rgba(30, 136, 133, 0.45);
+  outline-offset: 3px;
+}
+
+.display-serif { font-family: "Playfair Display", serif; }
+
+.app-shell {
+  width: 100%;
+  min-height: calc(100 * min(var(--vh, 1vh), 1vh));
+  background: linear-gradient(90deg, rgba(200, 152, 52, 0.08) 1px, transparent 1px) 0 0 / 54px 54px, var(--cream);
+}
+
+.field-control {
+  width: 100%;
+  border: 1px solid rgba(12, 49, 80, 0.22);
+  background: rgba(255, 250, 240, 0.82);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 0.7rem 0.8rem;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.field-control:hover { border-color: var(--teal); }
+textarea.field-control { min-height: 84px; resize: vertical; }
+
+.action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.46rem;
+  border-radius: 999px;
+  padding: 0.68rem 0.92rem;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+.action-button:hover { transform: translateY(-1px); }
+.action-button:active { transform: translateY(0); }
+
+.carousel-card {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--frame-bg, var(--paper));
+  box-shadow: 0 22px 52px rgba(7, 25, 38, 0.24);
+  isolation: isolate;
+  /* Everything on the card is sized in cqw (a share of the card's width), so the preview is the export in miniature at any window size.
+     --u is one "card rem": 16px when the card is 498px wide, its width in a 1440px window. */
+  container-type: inline-size;
+  --u: 3.2129cqw;
+}
+
+/* Border controls */
+.carousel-card::after {
+  content: "";
+  position: absolute;
+  /* Matches the export's 60px inset on a 2160 x 2700 canvas */
+  inset: 2.2222% 2.7778%;
+  border: 1px solid var(--border-color, rgba(200, 152, 52, 0.55));
+  pointer-events: none;
+  z-index: 3;
+}
+.carousel-card.no-border::after { display: none; }
+
+.photo-surface {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-repeat: no-repeat;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.photo-surface-2 {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 50%;
+  background-position: center;
+  background-repeat: no-repeat;
+  display: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.fit-cover { background-size: cover; }
+.fit-contain { background-size: contain; background-color: var(--paper); }
+
+.layout-text-first .photo-surface {
+  inset: auto 0 0 0;
+  height: 40%;
+  filter: saturate(0.88);
+}
+.layout-stacked .photo-surface {
+  inset: 0 0 auto 0;
+  height: 50%;
+}
+.layout-stacked .photo-surface-2 {
+  display: block; 
+}
+/* Text only: the card shows a textured wallpaper (set as --frame-bg) and no photos. The headline block sits in the middle. */
+.layout-text-only .photo-surface,
+.layout-text-only .photo-surface-2 { display: none; }
+.layout-text-only .card-content > div:first-child { margin-block: auto; }
+
+.wallpaper-swatch {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 2px solid rgba(12, 49, 80, 0.15);
+  background: #e9e1cf center / cover no-repeat;
+  font-family: "Playfair Display", serif;
+  font-weight: 700;
+  font-size: 0.95rem;
+  overflow: hidden;
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+.wallpaper-swatch:hover { transform: translateY(-2px); border-color: var(--teal); }
+.wallpaper-swatch[aria-checked="true"] { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(30, 136, 133, 0.28); }
+.wallpaper-swatch.is-photo { background: linear-gradient(160deg, #1e5a7a, #0c3150); color: var(--paper); font-family: "Libre Franklin", sans-serif; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+
+.card-content {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(2.4 * var(--u));
+  pointer-events: none;
+}
+
+.card-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--u);
+  min-height: calc(1.5 * var(--u));
+  margin-bottom: calc(0.55 * var(--u));
+}
+
+.card-footer-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(0.75 * var(--u));
+  min-height: calc(1.5 * var(--u));
+}
+
+.card-headline {
+  margin: 0 0 var(--u) 0;
+  min-height: 2.88em; 
+  max-width: 92%;
+  font-family: var(--text-font, "Playfair Display", serif);
+  font-size: calc(3.6 * var(--u) * var(--font-scale, 1));
+  font-weight: var(--head-weight, 700);
+  line-height: var(--head-line, 0.96);
+  letter-spacing: var(--head-tracking, -0.05em);
+}
+
+.card-body {
+  margin: 0;
+  min-height: 4.65em; 
+  max-width: 90%;
+  font-family: var(--text-font, "Playfair Display", serif);
+  font-size: calc(1.25 * var(--u) * var(--font-scale, 1));
+  font-weight: var(--body-weight, 400);
+  line-height: var(--body-line, 1.5);
+  letter-spacing: var(--body-tracking, 0.02em);
+  opacity: 0.95;
+  white-space: pre-line;
+}
+
+.is-italicized h3, 
+.is-italicized p, 
+.is-italicized span {
+  font-style: italic !important;
+}
+
+.hide-text { display: none !important; }
+
+/* Text pieces can be dragged around the card. Empty ones stay click-through so they never block photo dragging. */
+.text-drag:not(:empty) { pointer-events: auto; cursor: move; touch-action: none; user-select: none; }
+.card-cta { max-width: 45%; text-align: right; font-size: calc(0.75 * var(--u)); line-height: 1.3333; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; }
+
+/* The hidden copy of the card the export measures text from */
+#app-version { position: fixed; right: 8px; bottom: 6px; z-index: 50; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 999px; background: rgba(255, 250, 240, 0.85); color: #617078; }
+.export-measure { position: fixed !important; left: -20000px; top: 0; width: 1080px !important; max-width: none !important; pointer-events: none; }
+.export-measure .photo-surface, .export-measure .photo-surface-2 { display: none !important; }
+
+.text-drag:not(:empty):hover, .text-drag.is-dragging { outline: 1px dashed currentColor; outline-offset: 4px; }
+
+.overlay-none { background: transparent; }
+.overlay-dark { background: linear-gradient(180deg, rgba(7, 25, 38, 0.3) 0%, rgba(7, 25, 38, 0.85) 100%); color: var(--paper); }
+.overlay-teal { background: linear-gradient(180deg, rgba(30, 136, 133, 0.3) 0%, rgba(30, 136, 133, 0.85) 100%); color: var(--paper); }
+
+.contrast-standard h3, .contrast-standard p, .contrast-standard span {
+  color: var(--ink) !important;
+  text-shadow: 0 0.4cqw 0.8cqw rgba(255,255,255,0.4);
+}
+.contrast-cream h3, .contrast-cream p, .contrast-cream span {
+  color: var(--paper) !important;
+  text-shadow: 0 0.4cqw 1.2cqw rgba(0,0,0,0.7);
+}
+.contrast-gold h3, .contrast-gold p, .contrast-gold span {
+  color: var(--gold) !important;
+  text-shadow: 0 0.4cqw 0.8cqw rgba(0,0,0,0.6);
+}
+.contrast-teal h3, .contrast-teal p, .contrast-teal span {
+  color: var(--teal) !important;
+  text-shadow: 0 0.4cqw 0.8cqw rgba(255,255,255,0.6);
+}
+.contrast-blue h3, .contrast-blue p, .contrast-blue span {
+  color: var(--blue) !important;
+  text-shadow: 0 0.4cqw 0.8cqw rgba(255,255,255,0.6);
+}
+
+.card-kicker {
+  font-size: calc(0.78 * var(--u));
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: 0.17em;
+}
+
+.card-number {
+  font-size: calc(0.78 * var(--u));
+  font-weight: 800;
+  letter-spacing: 0.13em;
+}
+
+.card-caption {
+  max-width: 78%;
+  font-size: calc(0.72 * var(--u));
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.thumb-item {
+  flex: 0 0 86px;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  position: relative;
+  text-align: center;
+  user-select: none;
+  border: 2px solid transparent;
+  border-radius: 7px;
+  background: var(--paper);
+  box-shadow: 0 5px 12px rgba(12, 49, 80, 0.13);
+  transition: border-color 160ms ease, transform 160ms ease, opacity 160ms ease;
+  cursor: grab;
+}
+
+.thumb-item:active { cursor: grabbing; }
+.thumb-item:hover { transform: translateY(-2px); }
+.thumb-item.is-duplicate { border-color: #b65045; }
+.thumb-item.is-ai { border-color: #c98a12; }
+.thumb-item.is-active { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(30, 136, 133, 0.18); }
+.thumb-item.is-dragging { opacity: 0.4; transform: scale(0.95); }
+.thumb-item.is-selected { box-shadow: 0 0 0 3px var(--gold); }
+.thumb-check { position: absolute; top: 4px; right: 4px; z-index: 3; width: 16px; height: 16px; margin: 0; cursor: pointer; accent-color: var(--teal); }
+.thumb-item:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.thumb-item.just-moved { animation: thumb-moved 900ms ease-out; }
+@keyframes thumb-moved { from { box-shadow: 0 0 0 5px var(--gold); } to { box-shadow: 0 0 0 5px transparent; } }
+
+.drop-line { position: absolute; z-index: 3; width: 4px; border-radius: 2px; background: #0c3150; pointer-events: none; }
+
+.thumb-photo { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.thumb-copy { position: relative; z-index: 1; padding: 0.48rem; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
+.thumb-title { font-family: "Playfair Display", serif; font-size: 0.68rem; font-weight: 700; line-height: 1.02; pointer-events: none; }
+.thumb-ai { position: absolute; top: 4px; left: 4px; z-index: 2; padding: 2px 6px; border-radius: 4px; background: #c98a12; color: #10191d; font-size: 0.58rem; font-weight: 800; pointer-events: none; }
+.thumb-ai.below-duplicate { top: 22px; }
+.ai-warning { margin-top: 0.35rem; padding: 0.35rem 0.5rem; border-radius: 0.375rem; background: #fbe9c2; color: #7a5410; font-size: 0.75rem; font-weight: 700; }
+.ai-warning.hidden { display: none; }
+.thumb-duplicate { position: absolute; top: 4px; left: 4px; right: 24px; z-index: 2; padding: 2px 0; border-radius: 4px; background: #b65045; color: #fffaf0; font-size: 0.58rem; font-weight: 800; text-align: center; pointer-events: none; }
+
+.workspace-grid.text-collapsed { grid-template-columns: minmax(0, 1.25fr) minmax(330px, 0.85fr); }
+#rail-slot-editor > section { margin: 0 0 1.25rem; }
+
+@media (min-width: 1024px) {
+  /* In both layouts, so the panel keeps its height and Hide all text stays under the pointer when toggled */
+  #photo-source-row { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
+  #photo-source-row > div { margin-top: 0; }
+  #photo-source-row .action-button { white-space: nowrap; }
+  #layout-type { font-size: 0.875rem; }
+}
+
+/* Wider screens give the extra room to the preview card */
+@media (min-width: 1280px) {
+  .workspace-grid { grid-template-columns: minmax(0, 1fr) minmax(330px, 1fr) !important; }
+  .workspace-grid.text-collapsed { grid-template-columns: minmax(0, 1fr) minmax(330px, 1.15fr) !important; }
+  /* Keep the whole card on screen beside the Previous / Next bar */
+  .carousel-card { max-width: max(498px, calc((100vh - 7.5rem) * 0.8)); margin-inline: auto; }
+}
+@media (min-width: 1536px) {
+  main.workspace-main { max-width: 1720px; }
+  .workspace-grid { grid-template-columns: minmax(0, 0.9fr) minmax(330px, 1.1fr) !important; }
+  .workspace-grid.text-collapsed { grid-template-columns: minmax(0, 0.85fr) minmax(330px, 1.15fr) !important; }
+  header .max-w-7xl { max-width: 1720px; }
+}
+
+@media (max-width: 1023px) {
+  .workspace-grid { grid-template-columns: 1fr !important; }
+  .preview-area { order: -1; }
+  .carousel-card { max-width: 420px; margin-inline: auto; }
+}
+
+/* REVIEW MODE: a read-only, swipeable view of the deck for people giving feedback */
+body.is-reviewing { overflow: hidden; }
+body.is-reviewing > :not(#review-mode) { display: none !important; }
+#review-mode {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  color: var(--paper);
+  background: linear-gradient(90deg, rgba(200, 152, 52, 0.07) 1px, transparent 1px) 0 0 / 54px 54px, var(--blue);
+}
+#review-mode[hidden] { display: none; }
+.review-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1.25rem;
+  border-bottom: 1px solid rgba(200, 152, 52, 0.25);
+}
+.review-title { margin: 0; font-size: 1.15rem; line-height: 1; }
+.review-kicker { margin: 0 0 0.3rem; color: var(--gold); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; }
+.review-counter { font-size: 0.85rem; font-weight: 800; letter-spacing: 0.08em; white-space: nowrap; }
+.review-bar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; min-width: 8rem; }
+.review-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: center;
+  gap: 1.25rem;
+  padding: 1.25rem 1.25rem 0;
+}
+#review-card-wrap { width: min(100%, calc((100dvh - 11rem) * 0.8)); }
+#review-card-wrap .carousel-card { max-width: none; margin-inline: 0; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+#review-card-wrap .text-drag { pointer-events: none; cursor: default; outline: none; }
+#review-card-wrap .photo-surface, #review-card-wrap .photo-surface-2 { cursor: default !important; }
+.review-arrow {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 250, 240, 0.35);
+  background: rgba(255, 250, 240, 0.08);
+  color: var(--paper);
+  font-size: 1.35rem;
+  line-height: 1;
+  transition: background 160ms ease, opacity 160ms ease;
+}
+.review-arrow:hover:not(:disabled) { background: rgba(255, 250, 240, 0.2); }
+.review-arrow:disabled { opacity: 0.25; cursor: default; }
+.review-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.55rem; padding: 1.1rem 1.25rem 1.5rem; }
+.review-dot { width: 0.6rem; height: 0.6rem; padding: 0; border: 0; border-radius: 999px; background: rgba(255, 250, 240, 0.35); transition: width 160ms ease, background 160ms ease; }
+.review-dot[aria-current="true"] { width: 1.6rem; background: var(--gold); }
+.review-empty { grid-column: 1 / -1; max-width: 26rem; text-align: center; }
+.review-empty p { margin: 0 0 1.1rem; line-height: 1.5; }
+.review-empty.is-error p { color: #f8dfd8; }
+@media (max-width: 640px) {
+  .review-stage { grid-template-columns: minmax(0, 1fr); padding-inline: 0.75rem; }
+  .review-arrow { display: none; }
+  .review-kicker { display: none; }
+  #review-card-wrap { width: min(100%, calc((100dvh - 8.5rem) * 0.8)); }
+}

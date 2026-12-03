@@ -4,3 +4,4 @@ desktop.ini
 *.local
 .idea/
 .vscode/
+node_modules/

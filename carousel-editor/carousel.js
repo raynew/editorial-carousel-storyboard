@@ -1,0 +1,1951 @@
+const slides = [
+  { stage: "", number: "01 / 02", headline: "", body: "", caption: "", cta: "", imageUrl: "", imageUrl2: "", imageFit: "cover", focal: "center", focal2: "center", layout: "photo-first", backdrop: "none", contrast: "standard", hideText: true, hideBorder: false, isItalic: false, font: "playfair", frame: "none", borderColor: "gold", textOffsets: {} },
+  { stage: "", number: "02 / 02", headline: "", body: "", caption: "", cta: "", imageUrl: "", imageUrl2: "", imageFit: "cover", focal: "center", focal2: "center", layout: "photo-first", backdrop: "none", contrast: "standard", hideText: true, hideBorder: false, isItalic: false, font: "playfair", frame: "none", borderColor: "gold", textOffsets: {} },
+];
+
+// Headline and body type. Scale and spacing even out how big each face looks at the same size.
+const FONTS = {
+  playfair: { label: "Playfair Display (editorial serif)", group: "Editorial", family: '"Playfair Display", serif', head: 700, body: 400, scale: 1, headLine: 0.96, headTracking: -0.05, bodyLine: 1.5, bodyTracking: 0.02 },
+  franklin: { label: "Libre Franklin (clean sans)", group: "Editorial", family: '"Libre Franklin", sans-serif', head: 800, body: 400, scale: 0.88, headLine: 1, headTracking: -0.03, bodyLine: 1.5, bodyTracking: 0.01 },
+  caveat: { label: "Caveat (casual marker)", group: "Handwriting", family: '"Caveat", cursive', head: 700, body: 500, scale: 1.3, headLine: 0.95, headTracking: 0, bodyLine: 1.3, bodyTracking: 0 },
+  dancing: { label: "Dancing Script (flowing script)", group: "Handwriting", family: '"Dancing Script", cursive', head: 700, body: 400, scale: 1.15, headLine: 1, headTracking: 0, bodyLine: 1.35, bodyTracking: 0 },
+  homemade: { label: "Homemade Apple (pen on paper)", group: "Handwriting", family: '"Homemade Apple", cursive', head: 400, body: 400, scale: 0.72, headLine: 1.35, headTracking: 0, bodyLine: 1.7, bodyTracking: 0 },
+  kalam: { label: "Kalam (neat print)", group: "Handwriting", family: '"Kalam", cursive', head: 700, body: 400, scale: 0.95, headLine: 1.05, headTracking: -0.01, bodyLine: 1.4, bodyTracking: 0 },
+  marker: { label: "Permanent Marker (bold marker)", group: "Handwriting", family: '"Permanent Marker", cursive', head: 400, body: 400, scale: 0.9, headLine: 1.05, headTracking: 0, bodyLine: 1.4, bodyTracking: 0.01 },
+  shadows: { label: "Shadows Into Light (loose pencil)", group: "Handwriting", family: '"Shadows Into Light", cursive', head: 400, body: 400, scale: 1.15, headLine: 1, headTracking: 0, bodyLine: 1.35, bodyTracking: 0.02 }
+};
+
+const BORDER_COLORS = {
+  gold: "rgba(200, 152, 52, 0.55)",
+  cream: "rgba(255, 250, 240, 0.85)",
+  white: "rgba(255, 255, 255, 0.95)",
+  black: "rgba(16, 25, 29, 0.85)",
+  teal: "rgba(30, 136, 133, 0.8)",
+  blue: "rgba(12, 49, 80, 0.8)"
+};
+
+// The frame mat that fills from the card's edge in to the photo
+const FRAME_COLORS = { white: "#fbf9f4", cream: "#efe3c6", black: "#151515", gold: "#c89834", teal: "#1e8885", blue: "#0c3150" };
+
+// The slide's frame colour, or null for no frame. "custom" uses the colour picked for that slide.
+function getFrameColor(slide) {
+  if (slide.frame === "custom") return /^#[0-9a-f]{6}$/i.test(slide.frameColor) ? slide.frameColor : FRAME_COLORS.white;
+  return FRAME_COLORS[slide.frame] || null;
+}
+
+function getFont(slide) { return FONTS[slide.font] || FONTS.playfair; }
+
+// TEXTURED WALLPAPERS for text-only slides. Each is painted once on a canvas from a fixed seed, so the same key
+// always gives the same texture: only the key is saved in the project, and the preview and the export share the art.
+const WALLPAPER_W = 1080;
+const WALLPAPER_H = 1350;
+
+// Whether this browser blurs canvas drawings (ctx.filter). Safari before 18 does not, so soft shapes fall back to gradients there.
+const CANVAS_BLUR = (() => {
+  const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  ctx.filter = "blur(2px)";
+  ctx.fillRect(4, 4, 1, 1);
+  return ctx.getImageData(1, 4, 1, 1).data[3] > 0;
+})();
+
+// "#rrggbb" as a fully transparent rgba(), for gradients that fade a colour out
+function transparentOf(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, 0)`;
+}
+
+function seededRandom(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const paint = {
+  fill(ctx, colour) { ctx.fillStyle = colour; ctx.fillRect(0, 0, WALLPAPER_W, WALLPAPER_H); },
+  // Film-like grain: every pixel nudged lighter or darker
+  grain(ctx, rand, amount) {
+    // Per pixel of the canvas, whatever scale it is painted at, so a bigger canvas gets finer grain
+    const image = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+    const d = image.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const n = (rand() - 0.5) * amount;
+      d[i] += n; d[i + 1] += n; d[i + 2] += n;
+    }
+    ctx.putImageData(image, 0, 0);
+  },
+  // Soft, blurred patches of colour
+  mottle(ctx, rand, colours, count, radius, alpha, blur) {
+    for (let i = 0; i < count; i++) {
+      const a = alpha * (0.5 + rand() * 0.5);
+      const colour = colours[Math.floor(rand() * colours.length)];
+      const x = rand() * WALLPAPER_W, y = rand() * WALLPAPER_H;
+      const rx = radius * (0.5 + rand()), ry = radius * (0.5 + rand());
+      paint.softEllipse(ctx, x, y, rx, ry, rand() * Math.PI, colour, a, blur);
+    }
+  },
+  // A soft-edged ellipse: blurred with the canvas filter where the browser has it, otherwise a radial gradient that fades out
+  softEllipse(ctx, x, y, rx, ry, rotation, colour, alpha, blur) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    if (CANVAS_BLUR) {
+      // Filter lengths ignore the canvas transform, so scale the blur with the painting
+      ctx.filter = `blur(${blur * ctx.getTransform().a}px)`;
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, rotation, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.translate(x, y);
+      ctx.rotate(rotation);
+      ctx.scale(1, ry / rx);
+      const r = rx + blur;
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+      g.addColorStop(0, colour);
+      g.addColorStop(Math.max(0, (rx - blur) / r), colour);
+      g.addColorStop(1, transparentOf(colour));
+      ctx.fillStyle = g;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+    }
+    ctx.restore();
+  },
+  // Short curved strands, like the fibres in handmade paper
+  fibres(ctx, rand, colour, count, length, alpha) {
+    ctx.save();
+    ctx.strokeStyle = colour;
+    for (let i = 0; i < count; i++) {
+      const x = rand() * WALLPAPER_W, y = rand() * WALLPAPER_H, a = rand() * Math.PI * 2, l = length * (0.4 + rand());
+      ctx.globalAlpha = alpha * rand();
+      ctx.lineWidth = 0.5 + rand();
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + Math.cos(a + 0.6) * l * 0.6, y + Math.sin(a + 0.6) * l * 0.6, x + Math.cos(a) * l, y + Math.sin(a) * l);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+  speckle(ctx, rand, colours, count, minR, maxR, alpha) {
+    ctx.save();
+    for (let i = 0; i < count; i++) {
+      ctx.globalAlpha = alpha * (0.4 + rand() * 0.6);
+      ctx.fillStyle = colours[Math.floor(rand() * colours.length)];
+      ctx.beginPath();
+      ctx.arc(rand() * WALLPAPER_W, rand() * WALLPAPER_H, minR + rand() * (maxR - minR), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  },
+  vignette(ctx, colour, alpha) {
+    const g = ctx.createRadialGradient(WALLPAPER_W / 2, WALLPAPER_H / 2, WALLPAPER_W * 0.3, WALLPAPER_W / 2, WALLPAPER_H / 2, WALLPAPER_H * 0.75);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, colour);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, WALLPAPER_W, WALLPAPER_H);
+    ctx.restore();
+  },
+  // Irregular polygon, roughened by splitting every edge and pushing the midpoint out
+  roughShape(rand, x, y, r, sides, depth, variance) {
+    let points = Array.from({ length: sides }, (_, i) => {
+      const a = (i / sides) * Math.PI * 2;
+      return { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r };
+    });
+    for (let d = 0; d < depth; d++) {
+      points = points.flatMap((p, i) => {
+        const q = points[(i + 1) % points.length];
+        const len = Math.hypot(q.x - p.x, q.y - p.y);
+        return [p, { x: (p.x + q.x) / 2 + (rand() - 0.5) * len * variance, y: (p.y + q.y) / 2 + (rand() - 0.5) * len * variance }];
+      });
+    }
+    return points;
+  },
+  shape(ctx, points) {
+    ctx.beginPath();
+    points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fill();
+  },
+  // Watercolour: many faint, slightly different layers of one rough shape build up soft, bleeding edges
+  watercolour(ctx, rand, colour, x, y, r, layers = 36, alpha = 0.035) {
+    const base = paint.roughShape(rand, x, y, r, 10, 3, 0.9);
+    ctx.save();
+    ctx.fillStyle = colour;
+    for (let i = 0; i < layers; i++) {
+      ctx.globalAlpha = alpha;
+      let points = base;
+      for (let d = 0; d < 3; d++) {
+        points = points.flatMap((p, j) => {
+          const q = points[(j + 1) % points.length];
+          const len = Math.hypot(q.x - p.x, q.y - p.y);
+          return [p, { x: (p.x + q.x) / 2 + (rand() - 0.5) * len * 0.8, y: (p.y + q.y) / 2 + (rand() - 0.5) * len * 0.8 }];
+        });
+      }
+      paint.shape(ctx, points);
+    }
+    ctx.restore();
+  },
+  // A wandering line from the top edge downwards, for marble veins and chalk scratches
+  vein(ctx, rand, colour, width, alpha, blur = 0) {
+    let x = rand() * WALLPAPER_W * 1.4 - WALLPAPER_W * 0.2, y = -40;
+    const heading = Math.PI * (0.3 + rand() * 0.4);
+    let a = heading;
+    ctx.save();
+    ctx.strokeStyle = colour;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    if (blur && CANVAS_BLUR) ctx.filter = `blur(${blur * ctx.getTransform().a}px)`;
+    else if (blur) ctx.globalAlpha = alpha * 0.5; // a faint hard line where the browser can't blur
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    while (y < WALLPAPER_H + 40 && x > -300 && x < WALLPAPER_W + 300) {
+      a += (rand() - 0.5) * 0.7 + (heading - a) * 0.08;
+      x += Math.cos(a) * 14;
+      y += Math.sin(a) * 14;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+};
+
+// text: the text colour (a contrast key) that reads best on it; border: the border line colour that suits it
+const WALLPAPERS = {
+  paper: {
+    label: "Cream paper", text: "standard", border: "gold",
+    paint(ctx, rand) {
+      paint.fill(ctx, "#f5ecd8");
+      paint.mottle(ctx, rand, ["#eadcbc", "#fbf5e8"], 40, 160, 0.5, 70);
+      paint.vignette(ctx, "#b89c66", 0.28);
+      paint.fibres(ctx, rand, "#7d6644", 2200, 12, 0.18);
+      paint.speckle(ctx, rand, ["#4d3e2a", "#8a7350"], 320, 0.4, 1.4, 0.55);
+      paint.grain(ctx, rand, 16);
+    }
+  },
+  watercolour: {
+    label: "Watercolour wash", text: "blue", border: "teal",
+    paint(ctx, rand) {
+      paint.fill(ctx, "#fbf6ea");
+      // Washes kept to the corners, clear of the text
+      paint.watercolour(ctx, rand, "#1e8885", WALLPAPER_W * 0.96, WALLPAPER_H * 0.02, WALLPAPER_W * 0.3);
+      paint.watercolour(ctx, rand, "#0c3150", WALLPAPER_W * 1.02, WALLPAPER_H * 0.24, WALLPAPER_W * 0.12, 30, 0.03);
+      paint.watercolour(ctx, rand, "#d6a440", WALLPAPER_W * 0.04, WALLPAPER_H * 0.98, WALLPAPER_W * 0.32);
+      paint.watercolour(ctx, rand, "#d98a7a", WALLPAPER_W * 0.34, WALLPAPER_H * 1.04, WALLPAPER_W * 0.13, 28, 0.03);
+      paint.fibres(ctx, rand, "#8a7350", 1200, 10, 0.1);
+      paint.grain(ctx, rand, 14);
+    }
+  },
+  riso: {
+    label: "Riso glow", text: "standard", border: "black",
+    paint(ctx, rand) {
+      paint.fill(ctx, "#f3e8d2");
+      const glow = (colour, x, y, r, alpha) => paint.softEllipse(ctx, x * WALLPAPER_W, y * WALLPAPER_H, r * WALLPAPER_W, r * WALLPAPER_W, 0, colour, alpha, 110);
+      glow("#1e8885", 0.1, 0.12, 0.5, 0.7);
+      glow("#e0a93c", 0.92, 0.8, 0.55, 0.75);
+      glow("#d9806e", 0.85, 0.1, 0.32, 0.55);
+      glow("#0c3150", 0.05, 0.95, 0.3, 0.35);
+      paint.grain(ctx, rand, 48);
+    }
+  },
+  marble: {
+    label: "Gold-vein marble", text: "standard", border: "gold",
+    paint(ctx, rand) {
+      paint.fill(ctx, "#f4efe5");
+      paint.mottle(ctx, rand, ["#e6dfd2", "#fbf8f2"], 30, 180, 0.6, 80);
+      for (let i = 0; i < 6; i++) paint.vein(ctx, rand, "#8f887d", 10 + rand() * 18, 0.1, 10);
+      for (let i = 0; i < 9; i++) paint.vein(ctx, rand, "#7d776d", 0.8 + rand() * 1.4, 0.35);
+      for (let i = 0; i < 3; i++) {
+        paint.vein(ctx, rand, "#e2bd6a", 6, 0.25, 4);
+        paint.vein(ctx, rand, "#c89834", 1.5 + rand() * 2, 0.85);
+      }
+      paint.grain(ctx, rand, 8);
+    }
+  },
+  terrazzo: {
+    label: "Terrazzo", text: "standard", border: "black",
+    paint(ctx, rand) {
+      paint.fill(ctx, "#efe6d4");
+      paint.mottle(ctx, rand, ["#e3d8c2", "#f8f1e3"], 30, 140, 0.5, 60);
+      const chips = ["#1e8885", "#c89834", "#0c3150", "#d9806e", "#b9ad97", "#10191d"];
+      ctx.save();
+      for (let i = 0; i < 170; i++) {
+        const big = rand() < 0.15;
+        ctx.globalAlpha = 0.45 + rand() * 0.3;
+        ctx.fillStyle = chips[Math.floor(rand() * chips.length)];
+        paint.shape(ctx, paint.roughShape(rand, rand() * WALLPAPER_W, rand() * WALLPAPER_H, big ? 10 + rand() * 12 : 2 + rand() * 6, 5 + Math.floor(rand() * 3), 1, 0.7));
+      }
+      ctx.restore();
+      paint.grain(ctx, rand, 12);
+    }
+  },
+  kraft: {
+    label: "Kraft paper", text: "standard", border: "black",
+    paint(ctx, rand) {
+      paint.fill(ctx, "#b78c5d");
+      paint.mottle(ctx, rand, ["#a27848", "#c89f6e", "#ad8352"], 60, 150, 0.55, 60);
+      paint.fibres(ctx, rand, "#5e4024", 3200, 16, 0.3);
+      paint.fibres(ctx, rand, "#e2c49a", 1400, 12, 0.25);
+      paint.speckle(ctx, rand, ["#3d2a17", "#4f3820"], 700, 0.4, 1.6, 0.6);
+      paint.vignette(ctx, "#5e4024", 0.3);
+      paint.grain(ctx, rand, 24);
+    }
+  },
+  midnight: {
+    label: "Midnight gold leaf", text: "cream", border: "gold",
+    paint(ctx, rand) {
+      const g = ctx.createLinearGradient(0, 0, WALLPAPER_W, WALLPAPER_H);
+      g.addColorStop(0, "#123e63");
+      g.addColorStop(1, "#06141f");
+      paint.fill(ctx, g);
+      paint.mottle(ctx, rand, ["#1b4b70", "#04101a"], 40, 170, 0.5, 70);
+      paint.speckle(ctx, rand, ["#c89834", "#e8c77e", "#a87d24"], 420, 0.5, 2.2, 0.85);
+      ctx.save();
+      for (let i = 0; i < 26; i++) {
+        ctx.globalAlpha = 0.55 + rand() * 0.35;
+        ctx.fillStyle = rand() < 0.5 ? "#d4a845" : "#e8c77e";
+        paint.shape(ctx, paint.roughShape(rand, rand() * WALLPAPER_W, rand() * WALLPAPER_H, 3 + rand() * 8, 5, 2, 0.9));
+      }
+      ctx.restore();
+      paint.vignette(ctx, "#02080d", 0.5);
+      paint.grain(ctx, rand, 16);
+    }
+  },
+  chalk: {
+    label: "Chalkboard", text: "cream", border: "cream",
+    paint(ctx, rand) {
+      paint.fill(ctx, "#252b2e");
+      paint.mottle(ctx, rand, ["#ffffff"], 26, 160, 0.06, 50);
+      paint.mottle(ctx, rand, ["#14181a"], 20, 160, 0.4, 60);
+      for (let i = 0; i < 40; i++) paint.vein(ctx, rand, "#ffffff", 0.6 + rand(), 0.06);
+      paint.speckle(ctx, rand, ["#ffffff"], 900, 0.3, 1.1, 0.2);
+      paint.vignette(ctx, "#000000", 0.45);
+      paint.grain(ctx, rand, 20);
+    }
+  }
+};
+
+const wallpaperArt = {};
+const wallpaperThumbs = {};
+
+// Paints a wallpaper at a scale of its 1080 x 1350 design size. The seed makes the picture the same at every scale, only finer.
+function paintWallpaper(key, scale) {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(WALLPAPER_W * scale);
+  canvas.height = Math.round(WALLPAPER_H * scale);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  const seed = [...key].reduce((hash, char) => Math.imul(hash, 31) + char.charCodeAt(0), 7);
+  WALLPAPERS[key].paint(ctx, seededRandom(seed));
+  return canvas;
+}
+
+// The preview picture, painted the first time a slide shows that wallpaper
+function getWallpaperArt(key) {
+  if (!wallpaperArt[key]) wallpaperArt[key] = { url: paintWallpaper(key, 1).toDataURL("image/jpeg", 0.9) };
+  return wallpaperArt[key];
+}
+
+// A small picture for the swatches and the slide rail: quick to paint, and light enough to rebuild the rail on every key press
+function getWallpaperThumb(key) {
+  if (!wallpaperThumbs[key]) wallpaperThumbs[key] = paintWallpaper(key, 0.12).toDataURL("image/jpeg", 0.85);
+  return wallpaperThumbs[key];
+}
+
+// The export paints each wallpaper at the export's own size so the grain stays sharp. Kept only while one export runs (each is about 23 MB).
+const exportWallpapers = new Map();
+function getExportWallpaper(key, width) {
+  const id = key + "@" + width;
+  if (!exportWallpapers.has(id)) exportWallpapers.set(id, paintWallpaper(key, width / WALLPAPER_W));
+  return exportWallpapers.get(id);
+}
+
+// The slide's wallpaper key, or null for a photo slide. A text-only slide without one gets cream paper.
+function getWallpaperKey(slide) {
+  if (slide.layout !== "text-only") return null;
+  return WALLPAPERS[slide.wallpaper] ? slide.wallpaper : "paper";
+}
+
+// Makes the slide a text-only slide on that wallpaper, with the text shown and coloured to read well on it
+function applyWallpaper(slide, key) {
+  // Remember the photo slide's look, so Photo can put it back
+  if (slide.layout !== "text-only") slide.photoLook = { layout: slide.layout, backdrop: slide.backdrop, contrast: slide.contrast, borderColor: slide.borderColor };
+  slide.layout = "text-only";
+  slide.wallpaper = key;
+  slide.hideText = false;
+  slide.backdrop = "none";
+  slide.contrast = WALLPAPERS[key].text;
+  slide.borderColor = WALLPAPERS[key].border;
+}
+
+// Turns a text-only slide back into a photo slide with the layout, tint and colours it had before. A layout passed in wins.
+function restorePhotoLook(slide, layout) {
+  const look = slide.photoLook || {};
+  slide.layout = layout || (look.layout && look.layout !== "text-only" ? look.layout : "photo-first");
+  ["backdrop", "contrast", "borderColor"].forEach((key) => { if (look[key]) slide[key] = look[key]; });
+  delete slide.photoLook;
+}
+
+const CONTRAST_COLOURS = { standard: "#10191d", cream: "#fffaf0", gold: "#c89834", teal: "#1e8885", blue: "#0c3150" };
+
+// Where each photo sits, as fractions of the card. A frame insets the photos by the same distance on every side.
+function getPhotoRects(slide) {
+  const framed = !!getFrameColor(slide);
+  const side = framed ? 0.05 : 0;   // of the width
+  const top = framed ? 0.04 : 0;    // of the height, the same distance as the sides on a 4:5 card
+  const bottom = top;
+  const width = 1 - side * 2;
+  if (slide.layout === "stacked") {
+    const gap = framed ? 0.015 : 0;
+    const height = (1 - top - bottom - gap) / 2;
+    return [{ x: side, y: top, w: width, h: height }, { x: side, y: top + height + gap, w: width, h: height }];
+  }
+  if (slide.layout === "text-first") {
+    const y = framed ? 0.5 : 0.6;
+    return [{ x: side, y, w: width, h: 1 - y - bottom }];
+  }
+  return [{ x: side, y: top, w: width, h: 1 - top - bottom }];
+}
+
+const TEXT_KEYS = ["stage", "number", "headline", "body", "caption", "cta"];
+
+// Offsets are stored as a percentage of the card's width (x) and height (y), so they match the export at any size
+function getTextOffset(slide, key) {
+  const offset = slide.textOffsets?.[key];
+  const x = Number(offset?.x);
+  const y = Number(offset?.y);
+  return { x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0 };
+}
+
+// Always a fresh object, because Duplicate makes a shallow copy and the two slides must not share offsets
+function setTextOffset(slide, key, offset) {
+  slide.textOffsets = { ...(slide.textOffsets || {}), [key]: { x: Math.round(offset.x * 100) / 100, y: Math.round(offset.y * 100) / 100 } };
+}
+
+function textTransform(offset) {
+  // The card is 4:5, so 1% of its height is 1.25% of its width
+  return offset.x || offset.y ? `translate(${offset.x}cqw, ${offset.y * 1.25}cqw)` : "";
+}
+
+let activeIndex = 0;
+const selectedSlides = new Set();
+let selectionAnchor = null;
+
+const fields = {
+  stage: document.getElementById("story-stage"),
+  number: document.getElementById("slide-number"),
+  headline: document.getElementById("headline"),
+  body: document.getElementById("body-copy"),
+  caption: document.getElementById("caption"),
+  cta: document.getElementById("cta-copy"),
+  focal: document.getElementById("focal-point"),
+  focal2: document.getElementById("focal-point-2"),
+  layout: document.getElementById("layout-type"),
+  imageFit: document.getElementById("image-fit"),
+  backdrop: document.getElementById("backdrop-treatment"),
+  contrast: document.getElementById("text-contrast"),
+  hideText: document.getElementById("hide-text"),
+  hideBorder: document.getElementById("remove-border"),
+  isItalic: document.getElementById("italic-toggle"),
+  font: document.getElementById("text-font"),
+  frame: document.getElementById("photo-frame"),
+  frameColor: document.getElementById("frame-color"),
+  borderColor: document.getElementById("border-color")
+};
+
+// Fill the font menu, grouped, from FONTS
+Object.entries(FONTS).reduce((groups, [key, font]) => {
+  if (!groups[font.group]) {
+    groups[font.group] = document.createElement("optgroup");
+    groups[font.group].label = font.group;
+    fields.font.appendChild(groups[font.group]);
+  }
+  groups[font.group].appendChild(new Option(font.label, key));
+  return groups;
+}, {});
+
+function safeText(value) { return String(value || "").trim(); }
+
+function clampPosition(value) {
+  return Math.max(0, Math.min(100, Number(value)));
+}
+
+function getPhotoPosition(slide, second = false) {
+  const stored = second ? slide.photoPosition2 : slide.photoPosition;
+  const focal = second ? slide.focal2 : slide.focal;
+  const legacyY = focal === "top" ? 0 : focal === "bottom" ? 100 : 50;
+  const x = Number(stored?.x);
+  const y = Number(stored?.y);
+  return {
+    x: Number.isFinite(x) ? clampPosition(x) : 50,
+    y: Number.isFinite(y) ? clampPosition(y) : legacyY
+  };
+}
+
+function getFocalPreset(position) {
+  if (position.x !== 50) return "custom";
+  if (position.y === 0) return "top";
+  if (position.y === 100) return "bottom";
+  return position.y === 50 ? "center" : "custom";
+}
+
+function setPhotoPosition(slide, position, second = false) {
+  const normalized = { x: clampPosition(position.x), y: clampPosition(position.y) };
+  if (second) {
+    slide.photoPosition2 = normalized;
+    slide.focal2 = getFocalPreset(normalized);
+  } else {
+    slide.photoPosition = normalized;
+    slide.focal = getFocalPreset(normalized);
+  }
+  return normalized;
+}
+
+function normalizeNumbers() {
+  slides.forEach((slide, index) => {
+    if (slide.number === undefined || /^\d{1,2}\s*\/\s*\d{1,2}$/.test(slide.number)) {
+      slide.number = String(index + 1).padStart(2, "0") + " / " + String(slides.length).padStart(2, "0");
+    }
+  });
+}
+
+function setMessage(message) {
+  document.getElementById("editor-message").textContent = message;
+}
+
+function updatePhotoControls(slide) {
+  const isStacked = slide.layout === "stacked";
+  // Photos, fit, focal point and frame do nothing on a text-only slide
+  const textOnly = slide.layout === "text-only";
+  ["photo-upload-row", "photo-fit-row", "photo-frame-wrapper"].forEach((id) => { document.getElementById(id).style.display = textOnly ? "none" : ""; });
+  updateWallpaperSwatches(slide);
+  document.getElementById("upload-1-container").style.gridColumn = isStacked ? "" : "1 / -1";
+  document.getElementById("upload-2-container").style.display = isStacked ? "" : "none";
+  document.getElementById("focal-2-wrapper").style.display = isStacked ? "block" : "none";
+  document.getElementById("focal-label-1").textContent = isStacked ? "Focal point 1 (Top Image)" : "Focal point";
+  document.getElementById("image-name").textContent = slide.imageName || "";
+  document.getElementById("image-name-2").textContent = slide.imageName2 || "";
+  [["image-ai-warning", slide.imageUrl && slide.aiFlags], ["image-ai-warning-2", slide.imageUrl2 && slide.aiFlags2]].forEach(([id, flags]) => {
+    const warning = document.getElementById(id);
+    const reasons = flags || [];
+    warning.classList.toggle("hidden", reasons.length === 0);
+    warning.textContent = reasons.length ? "⚠ Metadata says generative AI was used: " + reasons.join(", ") : "";
+  });
+}
+
+function fillEditor() {
+  const slide = slides[activeIndex];
+  fields.stage.value = slide.stage || "";
+  fields.number.value = slide.number || ""; 
+  fields.headline.value = slide.headline || "";
+  fields.body.value = slide.body || "";
+  fields.caption.value = slide.caption || "";
+  fields.cta.value = slide.cta || "";
+  fields.focal.value = getFocalPreset(getPhotoPosition(slide));
+  fields.focal2.value = getFocalPreset(getPhotoPosition(slide, true));
+  fields.layout.value = slide.layout || "text-first";
+  fields.imageFit.value = slide.imageFit || "cover";
+  fields.backdrop.value = slide.backdrop || "none";
+  fields.contrast.value = slide.contrast || "standard";
+  fields.hideText.checked = !!slide.hideText;
+  fields.hideBorder.checked = !!slide.hideBorder;
+  fields.isItalic.checked = !!slide.isItalic;
+  fields.font.value = FONTS[slide.font] ? slide.font : "playfair";
+  fields.frame.value = getFrameColor(slide) ? slide.frame : "none";
+  if (/^#[0-9a-f]{6}$/i.test(slide.frameColor)) fields.frameColor.value = slide.frameColor;
+  fields.frameColor.classList.toggle("hidden", fields.frame.value !== "custom");
+  fields.borderColor.value = BORDER_COLORS[slide.borderColor] ? slide.borderColor : "gold";
+  
+  updatePhotoControls(slide);
+  
+  document.getElementById("image-upload").value = ""; 
+  document.getElementById("image-upload-2").value = ""; 
+  document.getElementById("slide-position").textContent = "Slide " + (activeIndex + 1) + " of " + slides.length;
+}
+
+function paintCard(slide, card = document.getElementById("carousel-card")) {
+  const photo = card.querySelector(".photo-surface");
+  const photo2 = card.querySelector(".photo-surface-2");
+  const content = card.querySelector(".card-content");
+  
+  card.className = "carousel-card layout-" + slide.layout;
+  content.className = "card-content overlay-" + slide.backdrop + " contrast-" + slide.contrast;
+  
+  if (slide.hideBorder) card.classList.add("no-border");
+  if (slide.hideText) content.classList.add("hide-text");
+  if (slide.isItalic) {
+    card.classList.add("is-italicized");
+  } else {
+    card.classList.remove("is-italicized");
+  }
+  
+  const font = getFont(slide);
+  card.style.setProperty("--text-font", font.family);
+  card.style.setProperty("--head-weight", font.head);
+  card.style.setProperty("--body-weight", font.body);
+  card.style.setProperty("--font-scale", font.scale);
+  card.style.setProperty("--head-line", font.headLine);
+  card.style.setProperty("--head-tracking", font.headTracking + "em");
+  card.style.setProperty("--body-line", font.bodyLine);
+  card.style.setProperty("--body-tracking", font.bodyTracking + "em");
+  card.style.setProperty("--border-color", BORDER_COLORS[slide.borderColor] || BORDER_COLORS.gold);
+  const wallpaperKey = getWallpaperKey(slide);
+  card.style.setProperty("--frame-bg", wallpaperKey ? `url(${getWallpaperArt(wallpaperKey).url}) center / cover no-repeat` : getFrameColor(slide) || "var(--paper)");
+
+  const rects = getPhotoRects(slide);
+  [photo, photo2].forEach((surface, i) => {
+    const rect = rects[i] || rects[0];
+    Object.assign(surface.style, { top: rect.y * 100 + "%", left: rect.x * 100 + "%", width: rect.w * 100 + "%", height: rect.h * 100 + "%", right: "auto", bottom: "auto" });
+  });
+
+  photo.className = "photo-surface fit-" + slide.imageFit;
+  const photoPosition = getPhotoPosition(slide);
+  photo.style.cursor = slide.imageUrl ? "grab" : "default";
+  if (slide.imageUrl) {
+    photo.style.backgroundImage = `url(${slide.imageUrl})`;
+    photo.style.backgroundPosition = `${photoPosition.x}% ${photoPosition.y}%`;
+  } else {
+    photo.style.backgroundImage = "linear-gradient(180deg, rgba(5,24,36,0.10), rgba(5,24,36,0.58))";
+  }
+
+  photo2.className = "photo-surface-2 fit-" + slide.imageFit;
+  const photoPosition2 = getPhotoPosition(slide, true);
+  photo2.style.cursor = slide.imageUrl2 ? "grab" : "default";
+  if (slide.imageUrl2) {
+    photo2.style.backgroundImage = `url(${slide.imageUrl2})`;
+    photo2.style.backgroundPosition = `${photoPosition2.x}% ${photoPosition2.y}%`;
+  } else {
+    photo2.style.backgroundImage = "linear-gradient(180deg, rgba(30,136,133,0.10), rgba(30,136,133,0.4))";
+  }
+
+  TEXT_KEYS.forEach((key) => { content.querySelector(`[data-text-key="${key}"]`).textContent = slide[key] || ""; });
+
+  TEXT_KEYS.forEach((key) => {
+    const element = content.querySelector(`[data-text-key="${key}"]`);
+    element.style.transform = textTransform(getTextOffset(slide, key));
+    element.title = element.textContent ? "Drag to move. Double-click to put it back." : "";
+  });
+}
+
+// Drag any text piece around the card. It stays inside the card, and double-clicking puts it back.
+function enableTextDragging(element) {
+  const key = element.dataset.textKey;
+  let drag = null;
+  element.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || !element.textContent) return;
+    const card = document.getElementById("carousel-card").getBoundingClientRect();
+    const bounds = element.getBoundingClientRect();
+    drag = {
+      pointerId: event.pointerId, x: event.clientX, y: event.clientY, card,
+      offset: getTextOffset(slides[activeIndex], key),
+      // How far the piece can travel before an edge leaves the card
+      minX: card.left - bounds.left, maxX: card.right - bounds.right,
+      minY: card.top - bounds.top, maxY: card.bottom - bounds.bottom
+    };
+    element.setPointerCapture(event.pointerId);
+    element.classList.add("is-dragging");
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  element.addEventListener("pointermove", (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const limit = (value, min, max) => min > max ? 0 : Math.max(min, Math.min(max, value));
+    const dx = limit(event.clientX - drag.x, drag.minX, drag.maxX);
+    const dy = limit(event.clientY - drag.y, drag.minY, drag.maxY);
+    const slide = slides[activeIndex];
+    setTextOffset(slide, key, { x: drag.offset.x + dx / drag.card.width * 100, y: drag.offset.y + dy / drag.card.height * 100 });
+    element.style.transform = textTransform(getTextOffset(slide, key));
+  });
+  const finishDrag = (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    drag = null;
+    element.classList.remove("is-dragging");
+  };
+  element.addEventListener("pointerup", finishDrag);
+  element.addEventListener("pointercancel", finishDrag);
+  element.addEventListener("dblclick", () => {
+    const slide = slides[activeIndex];
+    setTextOffset(slide, key, { x: 0, y: 0 });
+    paintCard(slide);
+  });
+}
+
+document.querySelectorAll("#carousel-card .text-drag").forEach(enableTextDragging);
+
+document.getElementById("reset-text-positions").addEventListener("click", () => {
+  slides[activeIndex].textOffsets = {};
+  paintCard(slides[activeIndex]);
+  setMessage("Text moved back to its standard positions on this slide.");
+});
+
+function enablePhotoDragging(element, second = false) {
+  let drag = null;
+  element.addEventListener("pointerdown", (event) => {
+    const slide = slides[activeIndex];
+    if (event.button !== 0 || !(second ? slide.imageUrl2 : slide.imageUrl)) return;
+    const bounds = element.getBoundingClientRect();
+    const position = getPhotoPosition(slide, second);
+    drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, width: bounds.width, height: bounds.height, position };
+    element.setPointerCapture(event.pointerId);
+    element.style.cursor = "grabbing";
+    event.preventDefault();
+  });
+  element.addEventListener("pointermove", (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const slide = slides[activeIndex];
+    const position = setPhotoPosition(slide, {
+      x: drag.position.x - (event.clientX - drag.x) / drag.width * 100,
+      y: drag.position.y - (event.clientY - drag.y) / drag.height * 100
+    }, second);
+    if (second) fields.focal2.value = getFocalPreset(position);
+    else fields.focal.value = getFocalPreset(position);
+    paintCard(slide);
+  });
+  const finishDrag = (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    drag = null;
+    element.style.cursor = (second ? slides[activeIndex].imageUrl2 : slides[activeIndex].imageUrl) ? "grab" : "default";
+    renderRail();
+  };
+  element.addEventListener("pointerup", finishDrag);
+  element.addEventListener("pointercancel", finishDrag);
+}
+
+enablePhotoDragging(document.getElementById("photo-surface"));
+enablePhotoDragging(document.getElementById("photo-surface-2"), true);
+
+const COPY_SUFFIX = /(\s*[-_]?\s*copy(\s*\d+)?|\s*\(\d+\))+$/;
+
+// Groups slides whose photo file names match, ignoring case, extension, and copy markers like "IMG_1 (1)" or "IMG_1 - Copy".
+// A bare "(1)" only counts when the unnumbered name is also present, so a batch-renamed "photo (1)", "photo (2)" is not flagged.
+function findDuplicatePhotos() {
+  const photos = [];
+  slides.forEach((slide, index) => {
+    if (slide.layout === "text-only") return; // its photo is kept but not shown or exported
+    [slide.imageUrl && slide.imageName, slide.imageUrl2 && slide.imageName2].forEach((name) => {
+      if (name) photos.push({ name, index, base: name.toLowerCase().replace(/\.[^.]+$/, "") });
+    });
+  });
+  const bases = new Set(photos.map((photo) => photo.base));
+  const groups = new Map();
+  photos.forEach((photo) => {
+    const stripped = photo.base.replace(COPY_SUFFIX, "");
+    const isNamedCopy = /copy(\s*\d+)?(\s*\(\d+\))?$/.test(photo.base);
+    const key = isNamedCopy || bases.has(stripped) ? stripped : photo.base;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(photo);
+  });
+  return [...groups.values()].filter((group) => group.length > 1);
+}
+
+function renderDuplicateNotice(duplicates) {
+  const notice = document.getElementById("duplicate-notice");
+  notice.classList.toggle("hidden", duplicates.length === 0);
+  notice.textContent = duplicates.length === 0 ? "" : "Possible duplicates: " + duplicates.map((group) => {
+    const slideNumbers = [...new Set(group.map((photo) => photo.index + 1))].join(", ");
+    const names = [...new Set(group.map((photo) => photo.name))].join(" / ");
+    return `${names} (slides ${slideNumbers})`;
+  }).join("; ");
+}
+
+function renderAiNotice() {
+  const notice = document.getElementById("ai-notice");
+  const flagged = slides.map((slide, index) => ({ index, reasons: aiReasonsFor(slide) })).filter((entry) => entry.reasons.length);
+  notice.classList.toggle("hidden", flagged.length === 0);
+  notice.textContent = flagged.length === 0 ? "" : "⚠ Generative AI in photo metadata: " +
+    flagged.map((entry) => `slide ${entry.index + 1} (${[...new Set(entry.reasons)].join(", ")})`).join("; ") +
+    ". This only reads metadata, so photos without these markers may still be AI.";
+}
+
+function renderRail() {
+  const rail = document.getElementById("thumbnail-rail");
+  rail.innerHTML = "";
+
+  const duplicates = findDuplicatePhotos();
+  renderDuplicateNotice(duplicates);
+  renderAiNotice();
+
+  slides.forEach((slide, index) => {
+    // A div rather than a button, because Firefox will not drag buttons
+    const item = document.createElement("div");
+    item.setAttribute("role", "button");
+    item.tabIndex = 0;
+    item.className = "thumb-item" + (index === activeIndex ? " is-active" : "") + (selectedSlides.has(slide) ? " is-selected" : "");
+    item.dataset.index = index;
+    item.draggable = true; 
+    
+    const thumbPosition = getPhotoPosition(slide);
+    const thumbWallpaper = getWallpaperKey(slide);
+    let bgStyle = thumbWallpaper ? `background-image: url(${getWallpaperThumb(thumbWallpaper)});` : slide.imageUrl ? `background-image: url(${slide.imageUrl}); background-position: ${thumbPosition.x}% ${thumbPosition.y}%;` : `background: #0c3150;`;
+    let thumbText = slide.headline ? slide.headline.substring(0, 20) + "..." : slide.stage || "Slide " + (index + 1);
+    
+    item.innerHTML = `<span class="thumb-photo fit-${thumbWallpaper ? "cover" : slide.imageFit}" style="${bgStyle}"></span>
+                      <span class="thumb-copy" style="background: rgba(255,250,240,0.85); color: #10191d;">
+                        <span class="thumb-title" style="font-family: ${getFont(slide).family.replace(/"/g, "'")};">${thumbText}</span>
+                      </span>`;
+
+    const duplicateNames = duplicates.flat().filter((photo) => photo.index === index).map((photo) => photo.name);
+    if (duplicateNames.length > 0) {
+      item.classList.add("is-duplicate");
+      item.title = "Possible duplicate: " + duplicateNames.join(", ");
+      item.insertAdjacentHTML("beforeend", `<span class="thumb-duplicate">Duplicate</span>`);
+    }
+
+    const aiReasons = aiReasonsFor(slide);
+    if (aiReasons.length > 0) {
+      item.classList.add("is-ai");
+      item.title = (item.title ? item.title + "\n" : "") + "Metadata says generative AI was used: " + [...new Set(aiReasons)].join(", ");
+      item.insertAdjacentHTML("beforeend", `<span class="thumb-ai${duplicateNames.length > 0 ? " below-duplicate" : ""}">AI</span>`);
+    }
+
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.className = "thumb-check";
+    check.checked = selectedSlides.has(slide);
+    check.setAttribute("aria-label", "Select slide " + (index + 1));
+    check.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleSlideSelection(slide);
+      selectionAnchor = slide;
+      renderRail();
+    });
+    item.appendChild(check);
+
+    item.addEventListener("click", (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        // The open slide joins the selection on the first Ctrl-click, as in a file manager
+        if (selectedSlides.size === 0) selectedSlides.add(slides[activeIndex]);
+        if (index !== activeIndex) toggleSlideSelection(slide);
+        selectionAnchor = slide;
+        renderRail();
+      } else if (e.shiftKey) {
+        const anchorIndex = slides.includes(selectionAnchor) ? slides.indexOf(selectionAnchor) : activeIndex;
+        const [start, end] = [Math.min(anchorIndex, index), Math.max(anchorIndex, index)];
+        slides.slice(start, end + 1).forEach((rangeSlide) => selectedSlides.add(rangeSlide));
+        renderRail();
+      } else {
+        selectedSlides.clear();
+        selectionAnchor = slide;
+        activeIndex = index;
+        updateInterface();
+      }
+    });
+
+    item.addEventListener("keydown", (e) => {
+      if (e.target !== item) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        item.click();
+      }
+    });
+
+    item.addEventListener("dragstart", (e) => {
+      e.dataTransfer.effectAllowed = "move";
+      // A custom type, so dropping a thumb on a text field does not type its index there
+      e.dataTransfer.setData("application/x-carousel-slide", index);
+      railDrag = { fromIndex: index, insertIndex: null };
+      rail.appendChild(dropLine);
+      dropLine.style.display = "none";
+      setTimeout(() => item.classList.add("is-dragging"), 0);
+    });
+    item.addEventListener("dragend", () => {
+      item.classList.remove("is-dragging");
+      endRailDrag();
+    });
+
+    rail.appendChild(item);
+  });
+  document.getElementById("rail-count").textContent = slides.length + " slides";
+  renderSelectionBar();
+}
+
+function toggleSlideSelection(slide) {
+  if (selectedSlides.has(slide)) selectedSlides.delete(slide);
+  else selectedSlides.add(slide);
+}
+
+function renderSelectionBar() {
+  // Selected slides are tracked by object so the selection survives reordering; drop any since deleted
+  selectedSlides.forEach((slide) => { if (!slides.includes(slide)) selectedSlides.delete(slide); });
+  const count = selectedSlides.size;
+  document.getElementById("selection-bar").classList.toggle("hidden", count === 0);
+  document.getElementById("selection-count").textContent = count + (count === 1 ? " slide selected" : " slides selected");
+}
+
+// Slide reordering: the whole "Slide sequence" section accepts the drop, and the line shows where the slide will land
+const railElement = document.getElementById("thumbnail-rail");
+const railDropZone = railElement.parentElement;
+const dropLine = document.createElement("div");
+dropLine.className = "drop-line";
+let railDrag = null;
+
+function endRailDrag() {
+  railDrag = null;
+  dropLine.remove();
+}
+
+// Finds the slot nearest the pointer. Uses offset metrics, which ignore the hover and dragging transforms.
+function findInsertionPoint(clientX, clientY) {
+  const bounds = railElement.getBoundingClientRect();
+  const x = clientX - bounds.left;
+  const y = clientY - bounds.top;
+  const thumbs = [...railElement.querySelectorAll(".thumb-item")];
+  const verticalDistance = (thumb) => Math.max(thumb.offsetTop - y, y - (thumb.offsetTop + thumb.offsetHeight), 0);
+  const nearest = thumbs.reduce((best, thumb) => verticalDistance(thumb) < verticalDistance(best) ? thumb : best);
+  const row = thumbs.filter((thumb) => thumb.offsetTop === nearest.offsetTop);
+  const next = row.find((thumb) => x < thumb.offsetLeft + thumb.offsetWidth / 2);
+  const last = row[row.length - 1];
+  return {
+    index: next ? Number(next.dataset.index) : Number(last.dataset.index) + 1,
+    left: next ? next.offsetLeft - 8 : last.offsetLeft + last.offsetWidth + 4,
+    top: nearest.offsetTop,
+    height: nearest.offsetHeight
+  };
+}
+
+function handleRailDragOver(e) {
+  if (!railDrag) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  const point = findInsertionPoint(e.clientX, e.clientY);
+  // The slots either side of the dragged slide would not move it, so no line is shown there
+  const wouldMove = point.index !== railDrag.fromIndex && point.index !== railDrag.fromIndex + 1;
+  railDrag.insertIndex = wouldMove ? point.index : null;
+  dropLine.style.display = wouldMove ? "" : "none";
+  dropLine.style.left = point.left + "px";
+  dropLine.style.top = point.top + "px";
+  dropLine.style.height = point.height + "px";
+}
+
+railDropZone.addEventListener("dragenter", handleRailDragOver);
+railDropZone.addEventListener("dragover", handleRailDragOver);
+railDropZone.addEventListener("dragleave", (e) => {
+  if (!railDrag || railDropZone.contains(e.relatedTarget)) return;
+  railDrag.insertIndex = null;
+  dropLine.style.display = "none";
+});
+railDropZone.addEventListener("drop", (e) => {
+  if (!railDrag) return;
+  e.preventDefault();
+  const { fromIndex, insertIndex } = railDrag;
+  endRailDrag();
+  if (insertIndex === null) return;
+
+  const toIndex = insertIndex > fromIndex ? insertIndex - 1 : insertIndex;
+  const [movedSlide] = slides.splice(fromIndex, 1);
+  slides.splice(toIndex, 0, movedSlide);
+  if (activeIndex === fromIndex) { activeIndex = toIndex; }
+  else if (activeIndex > fromIndex && activeIndex <= toIndex) { activeIndex--; }
+  else if (activeIndex < fromIndex && activeIndex >= toIndex) { activeIndex++; }
+  updateInterface();
+  railElement.querySelector(`[data-index="${toIndex}"]`).classList.add("just-moved");
+  setMessage(`Moved slide to position ${toIndex + 1}`);
+});
+
+// The text fields follow the open slide. The roomier layout needs every slide's text hidden, so the thumbs do not jump between columns while moving through slides with mixed settings.
+function applyTextLayout() {
+  const textHidden = !!slides[activeIndex].hideText;
+  document.getElementById("story-structure-panel").hidden = textHidden;
+  document.getElementById("words-panel").hidden = textHidden;
+
+  const allTextHidden = slides.every((slide) => slide.hideText);
+  document.querySelector(".workspace-grid").classList.toggle("text-collapsed", allTextHidden);
+  const railColumn = document.getElementById(allTextHidden ? "rail-slot-editor" : "preview-column");
+  if (railDropZone.parentElement !== railColumn) railColumn.appendChild(railDropZone);
+}
+
+function updateInterface() {
+  normalizeNumbers();
+  fillEditor();
+  paintCard(slides[activeIndex]);
+  renderRail();
+  applyTextLayout();
+  
+  document.getElementById("inline-previous").disabled = activeIndex === 0;
+  document.getElementById("inline-next").disabled = activeIndex === slides.length - 1;
+  document.getElementById("inline-counter").textContent = "Slide " + (activeIndex + 1) + " of " + slides.length;
+}
+
+function syncFromEditor() {
+  const slide = slides[activeIndex];
+  slide.stage = fields.stage.value;
+  slide.number = fields.number.value;
+  slide.headline = safeText(fields.headline.value);
+  slide.body = fields.body.value; 
+  slide.caption = safeText(fields.caption.value);
+  slide.cta = safeText(fields.cta.value);
+  if (fields.focal.value !== "custom") {
+    setPhotoPosition(slide, { x: 50, y: fields.focal.value === "top" ? 0 : fields.focal.value === "bottom" ? 100 : 50 });
+  }
+  if (fields.focal2.value !== "custom") {
+    setPhotoPosition(slide, { x: 50, y: fields.focal2.value === "top" ? 0 : fields.focal2.value === "bottom" ? 100 : 50 }, true);
+  }
+  const previousLayout = slide.layout;
+  slide.layout = fields.layout.value;
+  slide.imageFit = fields.imageFit.value;
+  slide.backdrop = fields.backdrop.value;
+  slide.contrast = fields.contrast.value;
+  slide.hideText = fields.hideText.checked;
+  slide.hideBorder = fields.hideBorder.checked;
+  slide.isItalic = fields.isItalic.checked;
+  slide.font = fields.font.value;
+  slide.frame = fields.frame.value;
+  // Kept even when another frame is chosen, so switching back to Custom brings the same colour back
+  if (slide.frame === "custom" || slide.frameColor) slide.frameColor = fields.frameColor.value;
+  fields.frameColor.classList.toggle("hidden", slide.frame !== "custom");
+  slide.borderColor = fields.borderColor.value;
+  if (previousLayout !== "text-only" && slide.layout === "text-only") {
+    slide.layout = previousLayout; // so applyWallpaper remembers the photo layout
+    applyWallpaper(slide, WALLPAPERS[slide.wallpaper] ? slide.wallpaper : "paper");
+    fillEditor();
+  } else if (previousLayout === "text-only" && slide.layout !== "text-only") {
+    restorePhotoLook(slide, slide.layout);
+    fillEditor();
+  }
+  
+  updatePhotoControls(slide);
+
+  paintCard(slide);
+  renderRail();
+  applyTextLayout();
+}
+
+// Pressing Enter in a field must not submit (and reload) the page
+document.getElementById("slide-form").addEventListener("submit", (event) => event.preventDefault());
+
+document.getElementById('clear-text').addEventListener('click', () => {
+  fields.stage.value = "";
+  fields.number.value = "";
+  fields.headline.value = "";
+  fields.body.value = "";
+  fields.caption.value = "";
+  fields.cta.value = "";
+  syncFromEditor();
+  setMessage("All text cleared on this slide.");
+});
+
+Object.values(fields).forEach(field => {
+  field.addEventListener("input", syncFromEditor);
+  field.addEventListener("change", syncFromEditor);
+});
+
+// AI METADATA CHECK
+// Reads only the metadata parts of an image (EXIF, XMP, IPTC, PNG text chunks, C2PA Content Credentials),
+// never the pixels, and looks for markers that generative AI tools write. It can only see what the metadata says:
+// most social platforms and screenshots strip metadata, so a clean result does not prove a photo is not AI.
+const AI_MARKERS = [
+  { label: "IPTC source type: AI-generated", pattern: /trainedAlgorithmicMedia(?!\w)/ },
+  { label: "IPTC source type: edited with generative AI", pattern: /compositeWithTrainedAlgorithmicMedia/ },
+  { label: "IPTC source type: synthetic composite", pattern: /compositeSynthetic/ },
+  { label: "Stable Diffusion settings", pattern: /Steps: \d+, Sampler: / },
+  { label: "ComfyUI workflow", pattern: /"class_type"\s*:/ },
+  { label: "Midjourney", pattern: /midjourney/i },
+  { label: "DALL·E", pattern: /DALL[-·Ee ]{0,3}E\b/ },
+  { label: "OpenAI / ChatGPT", pattern: /\b(OpenAI|ChatGPT|GPT-4o|gpt-image)\b/ },
+  { label: "Adobe Firefly", pattern: /Firefly/ },
+  { label: "Google Imagen / Gemini", pattern: /Google Imagen|Imagen \d|Google Gemini|Gemini Image|Made with Google AI|SynthID/ },
+  { label: "Stable Diffusion", pattern: /stable[ _-]?diffusion|\bSDXL\b|Automatic1111|InvokeAI|Fooocus/i },
+  { label: "NovelAI", pattern: /NovelAI/ },
+  { label: "Ideogram", pattern: /Ideogram/ },
+  { label: "Leonardo.Ai", pattern: /Leonardo\.?Ai/i },
+  { label: "Black Forest Labs FLUX", pattern: /Black Forest Labs|FLUX\.1/ },
+  { label: "Microsoft Designer / Bing Image Creator", pattern: /Bing Image Creator|Microsoft Designer/ },
+  { label: "Meta AI", pattern: /\bImagine with Meta\b|\bMeta AI\b/ },
+  { label: "Runway", pattern: /RunwayML|Runway Gen/ },
+];
+
+const latin1 = new TextDecoder("latin1");
+
+async function inflate(bytes) {
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch (err) {
+    return new Uint8Array(0);
+  }
+}
+
+// Returns the metadata bytes of a JPEG, PNG or WebP as text; other formats fall back to the head and tail of the file
+async function extractMetadataText(bytes) {
+  const parts = [];
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const ascii = (start, length) => latin1.decode(bytes.subarray(start, start + length));
+
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    // JPEG: APPn and COM segments until the image data starts
+    let offset = 2;
+    while (offset + 4 <= bytes.length && bytes[offset] === 0xff) {
+      const marker = bytes[offset + 1];
+      if (marker === 0xda || marker === 0xd9) break;
+      if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01 || marker === 0xff) { offset += marker === 0xff ? 1 : 2; continue; }
+      const length = view.getUint16(offset + 2);
+      if ((marker >= 0xe0 && marker <= 0xef) || marker === 0xfe) parts.push(bytes.subarray(offset + 4, offset + 2 + length));
+      offset += 2 + length;
+    }
+  } else if (ascii(1, 3) === "PNG") {
+    // PNG: every chunk except the pixel data, inflating compressed text chunks
+    let offset = 8;
+    while (offset + 8 <= bytes.length) {
+      const length = view.getUint32(offset);
+      const type = ascii(offset + 4, 4);
+      const data = bytes.subarray(offset + 8, offset + 8 + length);
+      if (type === "IEND") break;
+      if (type === "zTXt") {
+        const nul = data.indexOf(0);
+        parts.push(data.subarray(0, nul), await inflate(data.subarray(nul + 2)));
+      } else if (type === "iTXt") {
+        const nul = data.indexOf(0);
+        if (data[nul + 1] === 1) {
+          let textStart = nul + 3;
+          for (let n = 0; n < 2; n++) textStart = data.indexOf(0, textStart) + 1;
+          parts.push(data.subarray(0, textStart), await inflate(data.subarray(textStart)));
+        } else parts.push(data);
+      } else if (type !== "IDAT") parts.push(data);
+      offset += 12 + length;
+    }
+  } else if (ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP") {
+    // WebP: every chunk except image frames
+    let offset = 12;
+    while (offset + 8 <= bytes.length) {
+      const type = ascii(offset, 4);
+      const length = view.getUint32(offset + 4, true);
+      if (!["VP8 ", "VP8L", "VP8X", "ALPH", "ANMF"].includes(type)) parts.push(bytes.subarray(offset + 8, offset + 8 + length));
+      offset += 8 + length + (length % 2);
+    }
+  } else {
+    parts.push(bytes.subarray(0, 512 * 1024), bytes.subarray(Math.max(0, bytes.length - 128 * 1024)));
+  }
+  return parts.map((part) => latin1.decode(part)).join("\n");
+}
+
+// Returns a list of reasons the metadata says the image was made or edited with generative AI, or [] if none
+async function detectAiMetadata(bytes) {
+  const text = await extractMetadataText(bytes);
+  const reasons = AI_MARKERS.filter((marker) => marker.pattern.test(text)).map((marker) => marker.label);
+  // "AI-generated" text labels some tools add, e.g. in the XMP or PNG description
+  if (/\b(AI[- ]generated|Generated (with|by) AI|Made with AI)\b/i.test(text)) reasons.push("Labelled as AI-generated");
+  return [...new Set(reasons)];
+}
+
+function dataUrlToBytes(dataUrl) {
+  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function checkPhotoForAi(source) {
+  try {
+    const bytes = typeof source === "string" ? dataUrlToBytes(source) : new Uint8Array(await source.arrayBuffer());
+    return await detectAiMetadata(bytes);
+  } catch (err) {
+    return [];
+  }
+}
+
+function aiReasonsFor(slide) {
+  if (slide.layout === "text-only") return []; // its photo is kept but not shown or exported
+  return [
+    ...(slide.imageUrl && slide.aiFlags ? slide.aiFlags : []),
+    ...(slide.imageUrl2 && slide.aiFlags2 ? slide.aiFlags2 : []),
+  ];
+}
+
+// Helper to convert uploaded local image files into Base64 strings for self-contained saving
+function fileToDataUrl(file) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => resolve(e.target.result);
+    reader.readAsDataURL(file);
+  });
+}
+
+document.getElementById('image-upload').addEventListener('change', async function(e) {
+  const file = e.target.files[0];
+  if (file) {
+    const slide = slides[activeIndex];
+    slide.imageName = file.name;
+    slide.aiFlags = [];
+    updatePhotoControls(slide);
+    slide.imageUrl = await fileToDataUrl(file);
+    slide.aiFlags = await checkPhotoForAi(file);
+    if (slide === slides[activeIndex]) updatePhotoControls(slide);
+    if (slide.aiFlags.length) setMessage("Warning: this photo's metadata says it was made or edited with generative AI (" + slide.aiFlags.join(", ") + ").");
+    paintCard(slides[activeIndex]);
+    renderRail();
+  }
+});
+
+document.getElementById('image-upload-2').addEventListener('change', async function(e) {
+  const file = e.target.files[0];
+  if (file) {
+    const slide = slides[activeIndex];
+    slide.imageName2 = file.name;
+    slide.aiFlags2 = [];
+    updatePhotoControls(slide);
+    slide.imageUrl2 = await fileToDataUrl(file);
+    slide.aiFlags2 = await checkPhotoForAi(file);
+    if (slide === slides[activeIndex]) updatePhotoControls(slide);
+    if (slide.aiFlags2.length) setMessage("Warning: this photo's metadata says it was made or edited with generative AI (" + slide.aiFlags2.join(", ") + ").");
+    paintCard(slides[activeIndex]);
+    renderRail();
+  }
+});
+
+function createBlankSlide() {
+  return {
+    stage: "", number: "00 / 00",
+    headline: "", body: "",
+    caption: "", cta: "", imageUrl: "", imageUrl2: "", imageFit: "cover", focal: "center", focal2: "center", layout: "photo-first", backdrop: "none", contrast: "standard", hideText: true, hideBorder: false, isItalic: false,
+    font: "playfair", frame: "none", borderColor: "gold", textOffsets: {}
+  };
+}
+
+// Folder upload: one slide per photo in file name order, filling empty slides before adding new ones
+document.getElementById('folder-upload').addEventListener('change', async function(e) {
+  const files = [...e.target.files]
+    .filter((file) => file.type.startsWith("image/"))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+  e.target.value = "";
+  if (files.length === 0) return setMessage("No photos found in that folder.");
+
+  setMessage(`Loading ${files.length} photos...`);
+  let slideIndex = 0;
+  let firstFilled = -1;
+  let flagged = 0;
+  for (const file of files) {
+    // Text-only slides show no photo, so they are not empty slides to fill
+    while (slideIndex < slides.length && (slides[slideIndex].imageUrl || slides[slideIndex].layout === "text-only")) slideIndex++;
+    if (slideIndex === slides.length) slides.push(createBlankSlide());
+    if (firstFilled === -1) firstFilled = slideIndex;
+    slides[slideIndex].imageName = file.name;
+    slides[slideIndex].imageUrl = await fileToDataUrl(file);
+    slides[slideIndex].aiFlags = await checkPhotoForAi(file);
+    if (slides[slideIndex].aiFlags.length) flagged++;
+  }
+  activeIndex = firstFilled;
+  updateInterface();
+  setMessage(`Loaded ${files.length} photos.` + (flagged ? ` Warning: ${flagged} ${flagged === 1 ? "has" : "have"} metadata saying generative AI was used.` : ""));
+});
+
+// SELF-CONTAINED PROJECT BACKUP (Embeds photos into JSON)
+document.getElementById('export-project').addEventListener('click', () => {
+  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(slides, null, 2));
+  const downloadAnchor = document.createElement('a');
+  downloadAnchor.setAttribute("href", dataStr);
+  downloadAnchor.setAttribute("download", "carousel-storyboard-backup.json");
+  document.body.appendChild(downloadAnchor);
+  downloadAnchor.click();
+  downloadAnchor.remove();
+  setMessage("Project and photos backed up into JSON successfully!");
+});
+
+// Backups saved before the AI check existed have no flags yet, so scan their embedded photos
+async function recheckAiFlags(importedSlides) {
+  let checked = false;
+  for (const slide of importedSlides) {
+    if (slide.imageUrl && !slide.aiFlags) { slide.aiFlags = await checkPhotoForAi(slide.imageUrl); checked = true; }
+    if (slide.imageUrl2 && !slide.aiFlags2) { slide.aiFlags2 = await checkPhotoForAi(slide.imageUrl2); checked = true; }
+  }
+  if (checked) updateInterface();
+}
+
+// SELF-CONTAINED PROJECT RESTORE
+document.getElementById('import-project').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(event) {
+    try {
+      const importedSlides = JSON.parse(event.target.result);
+      if (Array.isArray(importedSlides) && importedSlides.length > 0) {
+        slides.length = 0;
+        slides.push(...importedSlides);
+        activeIndex = 0;
+        updateInterface();
+        setMessage("Project and attached photos successfully restored!");
+        recheckAiFlags(importedSlides);
+      } else {
+        setMessage("Error: Invalid backup file structure.");
+      }
+    } catch(err) {
+      setMessage("Error reading backup file.");
+    }
+  };
+  reader.readAsText(file);
+});
+
+// The wallpaper picker in the Story structure panel: Photo, then one swatch per texture
+const swatchRow = document.getElementById("wallpaper-swatches");
+[["photo", "Photo"], ...Object.entries(WALLPAPERS).map(([key, wallpaper]) => [key, wallpaper.label])].forEach(([key, label]) => {
+  const swatch = document.createElement("button");
+  swatch.type = "button";
+  swatch.className = "wallpaper-swatch" + (key === "photo" ? " is-photo" : "");
+  swatch.dataset.wallpaper = key;
+  swatch.setAttribute("role", "radio");
+  swatch.setAttribute("aria-label", label);
+  swatch.title = label;
+  swatch.textContent = key === "photo" ? "Photo" : "Aa";
+  if (key !== "photo") swatch.style.color = CONTRAST_COLOURS[WALLPAPERS[key].text];
+  swatch.addEventListener("click", () => {
+    const slide = slides[activeIndex];
+    if (key === "photo") {
+      if (slide.layout === "text-only") restorePhotoLook(slide);
+    } else {
+      applyWallpaper(slide, key);
+    }
+    updateInterface();
+    setMessage(key === "photo" ? "Photo background back on this slide." : `${label} wallpaper on this slide. Type your words below.`);
+  });
+  swatchRow.appendChild(swatch);
+});
+
+// Painting a texture takes a moment, so the swatch pictures fill in one at a time after the page is up
+function paintSwatchPictures() {
+  const keys = Object.keys(WALLPAPERS);
+  const next = () => {
+    const key = keys.shift();
+    if (!key) return;
+    swatchRow.querySelector(`[data-wallpaper="${key}"]`).style.backgroundImage = `url(${getWallpaperThumb(key)})`;
+    setTimeout(next, 0);
+  };
+  setTimeout(next, 0);
+}
+
+function updateWallpaperSwatches(slide) {
+  const current = getWallpaperKey(slide) || "photo";
+  swatchRow.querySelectorAll(".wallpaper-swatch").forEach((swatch) => {
+    swatch.setAttribute("aria-checked", String(swatch.dataset.wallpaper === current));
+    // One Tab stop for the group, as a radio group has; the arrow keys move between swatches
+    swatch.tabIndex = swatch.dataset.wallpaper === current ? 0 : -1;
+  });
+  document.getElementById("wallpaper-name").textContent = current === "photo" ? "Photo" : WALLPAPERS[current].label;
+}
+
+swatchRow.addEventListener("keydown", (e) => {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  e.stopPropagation(); // not the slide-switching arrow keys
+  const swatches = [...swatchRow.querySelectorAll(".wallpaper-swatch")];
+  const next = swatches[(swatches.indexOf(document.activeElement) + step + swatches.length) % swatches.length];
+  next.click();
+  next.focus();
+});
+
+document.getElementById("add-text-slide").addEventListener("click", () => {
+  const slide = createBlankSlide();
+  // Follows the open slide's wallpaper, so a run of text slides keeps one look
+  applyWallpaper(slide, getWallpaperKey(slides[activeIndex]) || "paper");
+  slides.splice(activeIndex + 1, 0, slide);
+  activeIndex++;
+  updateInterface();
+  fields.headline.focus();
+  setMessage("Text slide added. Type your headline, and pick a wallpaper above.");
+});
+
+document.getElementById("inline-previous").addEventListener("click", () => {
+  if(activeIndex > 0) { activeIndex--; updateInterface(); }
+});
+document.getElementById("inline-next").addEventListener("click", () => {
+  if(activeIndex < slides.length - 1) { activeIndex++; updateInterface(); }
+});
+
+document.getElementById("download-selected-slide").addEventListener("click", async () => {
+  try {
+    setMessage("Rendering selected slide...");
+    const files = await renderSlidesToFiles({ mimeType: "image/png", quality: 1, extension: "png" }, [activeIndex]);
+    await downloadFiles(files);
+    setMessage("Selected slide downloaded successfully!");
+  } catch (err) {
+    console.error(err);
+    setMessage("Failed to download selected slide.");
+  }
+});
+
+document.getElementById("add-slide").addEventListener("click", () => {
+  slides.push(createBlankSlide());
+  activeIndex = slides.length - 1;
+  updateInterface();
+});
+
+document.getElementById("duplicate-slide").addEventListener("click", () => {
+  const duplicate = { ...slides[activeIndex], headline: slides[activeIndex].headline ? slides[activeIndex].headline + " (copy)" : "" };
+  slides.splice(activeIndex + 1, 0, duplicate);
+  activeIndex++;
+  updateInterface();
+});
+
+document.getElementById("delete-slide").addEventListener("click", () => {
+  if (slides.length === 1) return setMessage("Keep at least one slide.");
+  slides.splice(activeIndex, 1);
+  activeIndex = Math.min(activeIndex, slides.length - 1);
+  updateInterface();
+});
+
+document.getElementById("select-all-slides").addEventListener("click", () => {
+  slides.forEach((slide) => selectedSlides.add(slide));
+  renderRail();
+});
+
+document.getElementById("clear-selection").addEventListener("click", () => {
+  selectedSlides.clear();
+  renderRail();
+});
+
+document.getElementById("delete-selected").addEventListener("click", () => {
+  const count = selectedSlides.size;
+  const deletingAll = count === slides.length;
+  const prompt = deletingAll
+    ? `Delete all ${count} slides? You will start again with one blank slide. This can't be undone.`
+    : `Delete ${count} ${count === 1 ? "slide" : "slides"}? This can't be undone.`;
+  if (!window.confirm(prompt)) return;
+
+  const activeSlide = slides[activeIndex];
+  const deletedBeforeActive = slides.slice(0, activeIndex).filter((slide) => selectedSlides.has(slide)).length;
+  const remaining = slides.filter((slide) => !selectedSlides.has(slide));
+  slides.length = 0;
+  slides.push(...(remaining.length > 0 ? remaining : [createBlankSlide()]));
+  // Stay on the open slide if it survived, otherwise on whichever slide moved into its place
+  activeIndex = slides.includes(activeSlide) ? slides.indexOf(activeSlide) : Math.min(activeIndex - deletedBeforeActive, slides.length - 1);
+  selectedSlides.clear();
+  updateInterface();
+  setMessage(`Deleted ${count} ${count === 1 ? "slide" : "slides"}.`);
+});
+
+function isTypingTarget(element) {
+  if (element.isContentEditable || element.tagName === "TEXTAREA" || element.tagName === "SELECT") return true;
+  return element.tagName === "INPUT" && element.type !== "checkbox" && element.type !== "file";
+}
+
+// The slide directly above or below the open one, or the last in that row if the row is shorter
+function findSlideInAdjacentRow(direction) {
+  const thumbs = [...railElement.querySelectorAll(".thumb-item")];
+  const current = thumbs[activeIndex];
+  const rowTops = [...new Set(thumbs.map((thumb) => thumb.offsetTop))];
+  const targetTop = rowTops[rowTops.indexOf(current.offsetTop) + direction];
+  if (targetTop === undefined) return activeIndex;
+  const row = thumbs.filter((thumb) => thumb.offsetTop === targetTop);
+  const target = row.find((thumb) => thumb.offsetLeft === current.offsetLeft) || row[row.length - 1];
+  return Number(target.dataset.index);
+}
+
+document.addEventListener("keydown", (e) => {
+  if (review.active || railDrag || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+
+  if (e.key === "Delete" || e.key === "Backspace") {
+    e.preventDefault();
+    document.getElementById(selectedSlides.size > 0 ? "delete-selected" : "delete-slide").click();
+    return;
+  }
+  if (e.key === "Escape") {
+    selectedSlides.clear();
+    renderRail();
+    return;
+  }
+
+  const targets = {
+    ArrowLeft: () => activeIndex - 1,
+    ArrowRight: () => activeIndex + 1,
+    ArrowUp: () => findSlideInAdjacentRow(-1),
+    ArrowDown: () => findSlideInAdjacentRow(1)
+  };
+  if (!targets[e.key]) return;
+  e.preventDefault();
+  const nextIndex = Math.max(0, Math.min(slides.length - 1, targets[e.key]()));
+  if (e.shiftKey) {
+    selectedSlides.add(slides[activeIndex]);
+    selectedSlides.add(slides[nextIndex]);
+  }
+  activeIndex = nextIndex;
+  selectionAnchor = slides[activeIndex];
+  updateInterface();
+  railElement.querySelector(`[data-index="${activeIndex}"]`).scrollIntoView({ block: "nearest" });
+});
+
+const EXPORT_W = 2160;
+const EXPORT_H = 2700;
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    if (!src) return resolve(null);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function canvasToBlob(canvas, mimeType, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error("The browser could not create an export file."));
+    }, mimeType, quality);
+  });
+}
+
+async function drawSlideOnCanvas(ctx, slide, targetW, targetH) {
+  ctx.clearRect(0, 0, targetW, targetH);
+  ctx.fillStyle = getFrameColor(slide) || "#fffaf0";
+  ctx.fillRect(0, 0, targetW, targetH);
+
+  const wallpaperKey = getWallpaperKey(slide);
+  if (wallpaperKey) {
+    ctx.drawImage(getExportWallpaper(wallpaperKey, targetW), 0, 0, targetW, targetH);
+  }
+
+  const img1 = wallpaperKey ? null : await loadImage(slide.imageUrl);
+  const img2 = wallpaperKey ? null : await loadImage(slide.imageUrl2);
+  const rects = getPhotoRects(slide).map((r) => ({ x: r.x * targetW, y: r.y * targetH, w: r.w * targetW, h: r.h * targetH }));
+
+  if (slide.layout === "stacked") {
+    [[img1, rects[0], false, "rgba(5,24,36,0.15)"], [img2, rects[1], true, "rgba(30,136,133,0.15)"]].forEach(([img, r, second, placeholder]) => {
+      if (img) {
+        drawNativeImage(ctx, img, r.x, r.y, r.w, r.h, slide.imageFit, getPhotoPosition(slide, second));
+      } else {
+        ctx.fillStyle = placeholder;
+        ctx.fillRect(r.x, r.y, r.w, r.h);
+      }
+    });
+  } else if (img1) {
+    const r = rects[0];
+    ctx.save();
+    if (slide.layout === "text-first") ctx.filter = "saturate(0.88)";
+    drawNativeImage(ctx, img1, r.x, r.y, r.w, r.h, slide.imageFit, getPhotoPosition(slide));
+    ctx.restore();
+  }
+
+  if (slide.backdrop === "dark") {
+    const grad = ctx.createLinearGradient(0, 0, 0, targetH);
+    grad.addColorStop(0, "rgba(7, 25, 38, 0.3)");
+    grad.addColorStop(1, "rgba(7, 25, 38, 0.85)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, targetW, targetH);
+  } else if (slide.backdrop === "teal") {
+    const grad = ctx.createLinearGradient(0, 0, 0, targetH);
+    grad.addColorStop(0, "rgba(30, 136, 133, 0.3)");
+    grad.addColorStop(1, "rgba(30, 136, 133, 0.85)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, targetW, targetH);
+  }
+
+  if (!slide.hideBorder) {
+    ctx.strokeStyle = BORDER_COLORS[slide.borderColor] || BORDER_COLORS.gold;
+    ctx.lineWidth = 4; // the preview's 1px line on a 498px-wide card
+    ctx.strokeRect(60, 60, targetW - 120, targetH - 120);
+  }
+
+  if (slide.hideText) return;
+  drawTextLines(ctx, await measureSlideText(slide, targetW));
+}
+
+// Lays the slide out on a hidden copy of the preview card and reads back every line of text: where the browser
+// broke the lines, where each sits (drag offsets included), and its font, colour and shadow. The export then draws
+// those same lines, so the PNG matches the preview rather than approximating it.
+async function measureSlideText(slide, targetW) {
+  const card = document.getElementById("carousel-card").cloneNode(true);
+  card.querySelectorAll("[id]").forEach((element) => element.removeAttribute("id"));
+  card.removeAttribute("id");
+  document.body.appendChild(card);
+  try {
+    paintCard(slide, card);
+    card.classList.add("export-measure");
+    const pieces = [...card.querySelectorAll(".text-drag")].filter((element) => element.textContent.trim());
+    // A face that has not downloaded yet would be laid out and drawn in a fallback font
+    await Promise.all(pieces.map((element) => {
+      const style = getComputedStyle(element);
+      return document.fonts.load(`${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`).catch(() => {});
+    }));
+
+    const cardBounds = card.getBoundingClientRect();
+    const scale = targetW / cardBounds.width;
+    const lines = [];
+    pieces.forEach((element) => {
+      const style = getComputedStyle(element);
+      const shadow = style.textShadow.match(/^(rgba?\([^)]*\)|#[0-9a-f]+)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/i);
+      const look = {
+        font: `${style.fontStyle} ${style.fontWeight} ${parseFloat(style.fontSize) * scale}px ${style.fontFamily}`,
+        letterSpacing: style.letterSpacing === "normal" ? 0 : parseFloat(style.letterSpacing) * scale,
+        color: style.color,
+        alpha: Number(style.opacity),
+        shadow: shadow ? { color: shadow[1], x: shadow[2] * scale, y: shadow[3] * scale, blur: shadow[4] * scale } : null
+      };
+      const upper = style.textTransform === "uppercase";
+      const node = element.firstChild;
+      const range = document.createRange();
+      let line = null;
+      // One character at a time: a character that sits lower than the line it follows starts a new line
+      for (let i = 0; i < node.length; i++) {
+        const char = node.data[i];
+        if (char === "\n") { line = null; continue; }
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const rect = range.getClientRects()[0];
+        if (!rect || (!rect.width && /\s/.test(char))) continue;
+        if (!line || rect.top > line.top + rect.height / 2) {
+          if (/\s/.test(char)) continue; // a space at a wrap point belongs to neither line
+          line = { ...look, text: "", left: rect.left, top: rect.top };
+          lines.push(line);
+        }
+        line.text += upper ? char.toUpperCase() : char;
+      }
+      lines.forEach((l) => {
+        if (l.x !== undefined) return;
+        l.text = l.text.trimEnd();
+        l.x = (l.left - cardBounds.left) * scale;
+        l.y = (l.top - cardBounds.top) * scale;
+      });
+    });
+    return lines;
+  } finally {
+    card.remove();
+  }
+}
+
+function drawTextLines(ctx, lines) {
+  lines.forEach((line) => {
+    ctx.save();
+    ctx.font = line.font;
+    if ("letterSpacing" in ctx) ctx.letterSpacing = line.letterSpacing + "px";
+    ctx.fillStyle = line.color;
+    ctx.globalAlpha = line.alpha;
+    if (line.shadow) {
+      ctx.shadowColor = line.shadow.color;
+      ctx.shadowOffsetX = line.shadow.x;
+      ctx.shadowOffsetY = line.shadow.y;
+      ctx.shadowBlur = line.shadow.blur;
+    }
+    ctx.textBaseline = "alphabetic";
+    // The browser measured the top of each glyph box; the font's ascent puts the baseline below it
+    const ascent = ctx.measureText(line.text).fontBoundingBoxAscent;
+    ctx.fillText(line.text, line.x, line.y + ascent);
+    ctx.restore();
+  });
+}
+
+async function renderSlidesToFiles({ mimeType, quality, extension }, slideIndices = null) {
+  const canvas = document.createElement("canvas");
+  canvas.width = EXPORT_W;
+  canvas.height = EXPORT_H;
+  const ctx = canvas.getContext("2d");
+  const files = [];
+
+  const indicesToProcess = slideIndices || Array.from({length: slides.length}, (_, i) => i);
+  
+  try {
+    for (let i = 0; i < indicesToProcess.length; i++) {
+      const index = indicesToProcess[i];
+      if (index >= 0 && index < slides.length) {
+        await drawSlideOnCanvas(ctx, slides[index], EXPORT_W, EXPORT_H);
+        const blob = await canvasToBlob(canvas, mimeType, quality);
+        const name = `carousel-slide-${String(index + 1).padStart(2, "0")}.${extension}`;
+        files.push(new File([blob], name, { type: mimeType }));
+      }
+    }
+  } finally {
+    exportWallpapers.clear(); // the full-size wallpapers are big, so let them go
+  }
+
+  return files;
+}
+
+async function downloadFiles(files) {
+  for (const file of files) {
+    const link = document.createElement("a");
+    link.download = file.name;
+    link.href = URL.createObjectURL(file);
+    link.click();
+    URL.revokeObjectURL(link.href);
+    await sleep(250);
+  }
+}
+
+document.getElementById("download-carousel").addEventListener("click", async () => {
+  try {
+    setMessage("Rendering native uncompressed image exports...");
+    const files = await renderSlidesToFiles({ mimeType: "image/png", quality: 1, extension: "png" });
+    await downloadFiles(files);
+    setMessage("Uncompressed full-quality slides downloaded successfully! Note: To replace existing files, please manually delete the old versions and use the downloaded files.");
+  } catch (err) {
+    setMessage("Download failed: " + err.message);
+  }
+});
+
+// Removed Instagram publish functionality
+
+function drawNativeImage(ctx, img, x, y, w, h, fit, position) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+
+  const imgRatio = img.width / img.height;
+  const boxRatio = w / h;
+  let renderW, renderH, renderX, renderY;
+
+  if (fit === 'contain') {
+    if (imgRatio > boxRatio) {
+      renderW = w;
+      renderH = w / imgRatio;
+      renderX = x + (w - renderW) * position.x / 100;
+      renderY = y + (h - renderH) * position.y / 100;
+    } else {
+      renderH = h;
+      renderW = h * imgRatio;
+      renderX = x + (w - renderW) * position.x / 100;
+      renderY = y + (h - renderH) * position.y / 100;
+    }
+    ctx.fillStyle = "#fffaf0";
+    ctx.fillRect(x, y, w, h);
+  } else {
+    if (imgRatio > boxRatio) {
+      renderH = h;
+      renderW = h * imgRatio;
+      renderX = x + (w - renderW) * position.x / 100;
+      renderY = y;
+    } else {
+      renderW = w;
+      renderH = w / imgRatio;
+      renderX = x;
+      renderY = y + (h - renderH) * position.y / 100;
+    }
+  }
+  ctx.drawImage(img, renderX, renderY, renderW, renderH);
+  ctx.restore();
+}
+
+// REVIEW MODE: the deck read-only, one slide at a time, for people giving feedback.
+// From the editor it shows the slides being edited. From a link (?project=<url>) it loads a saved project and
+// has no way back to the editor, so a reviewer can't change anything. ?review on its own asks for a project file.
+const review = { active: false, index: 0, fromEditor: false };
+const reviewElement = document.getElementById("review-mode");
+const reviewCard = document.getElementById("carousel-card").cloneNode(true);
+reviewCard.removeAttribute("id");
+reviewCard.querySelectorAll("[id]").forEach((element) => element.removeAttribute("id"));
+document.getElementById("review-card-wrap").appendChild(reviewCard);
+
+// Photos in a project must be embedded images. Anything else (a web address, say) is dropped, so opening
+// someone's project link never makes the browser fetch files from elsewhere.
+const EMBEDDED_IMAGE = /^data:image\/(png|jpe?g|gif|webp|avif|bmp);base64,/i;
+function parseProject(text) {
+  const parsed = JSON.parse(text);
+  if (!Array.isArray(parsed) || parsed.length === 0 || !parsed.every((slide) => slide && typeof slide === "object" && !Array.isArray(slide))) {
+    throw new Error("Not a carousel project");
+  }
+  parsed.forEach((slide) => {
+    ["imageUrl", "imageUrl2"].forEach((key) => {
+      if (typeof slide[key] !== "string" || !EMBEDDED_IMAGE.test(slide[key])) slide[key] = "";
+    });
+  });
+  return parsed;
+}
+
+function showReviewEmpty(message, isError = false) {
+  const empty = document.getElementById("review-empty");
+  empty.hidden = !message;
+  empty.classList.toggle("is-error", isError);
+  document.getElementById("review-empty-text").textContent = message || "";
+  ["review-card-wrap", "review-previous", "review-next", "review-dots", "review-counter"].forEach((id) => {
+    document.getElementById(id).style.visibility = message ? "hidden" : "";
+  });
+}
+
+function renderReview() {
+  const slide = slides[review.index];
+  paintCard(slide, reviewCard);
+  reviewCard.querySelectorAll("[title]").forEach((element) => element.removeAttribute("title"));
+  reviewCard.setAttribute("aria-label", `Slide ${review.index + 1} of ${slides.length}`);
+
+  document.getElementById("review-counter").textContent = `Slide ${review.index + 1} of ${slides.length}`;
+  document.getElementById("review-previous").disabled = review.index === 0;
+  document.getElementById("review-next").disabled = review.index === slides.length - 1;
+
+  const dots = document.getElementById("review-dots");
+  if (dots.children.length !== slides.length) {
+    dots.replaceChildren(...slides.map((_, i) => {
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "review-dot";
+      dot.setAttribute("aria-label", `Slide ${i + 1}`);
+      dot.addEventListener("click", () => goToReviewSlide(i));
+      return dot;
+    }));
+  }
+  [...dots.children].forEach((dot, i) => dot.setAttribute("aria-current", i === review.index ? "true" : "false"));
+}
+
+function goToReviewSlide(index) {
+  const next = Math.max(0, Math.min(slides.length - 1, index));
+  if (next === review.index) return;
+  review.index = next;
+  renderReview();
+}
+
+function openReview({ fromEditor }) {
+  review.active = true;
+  review.fromEditor = fromEditor;
+  review.index = fromEditor ? activeIndex : 0;
+  document.getElementById("close-review").hidden = !fromEditor;
+  normalizeNumbers();
+  reviewElement.hidden = false;
+  document.body.classList.add("is-reviewing");
+  showReviewEmpty("");
+  renderReview();
+}
+
+function closeReview() {
+  if (!review.fromEditor) return;
+  review.active = false;
+  reviewElement.hidden = true;
+  document.body.classList.remove("is-reviewing");
+  activeIndex = review.index;
+  updateInterface();
+}
+
+// Swaps in a loaded project and shows it from the first slide
+function showReviewProject(projectSlides) {
+  slides.length = 0;
+  slides.push(...projectSlides);
+  document.getElementById("review-dots").replaceChildren();
+  review.index = 0;
+  normalizeNumbers();
+  showReviewEmpty("");
+  renderReview();
+}
+
+async function loadReviewFromUrl(source) {
+  let url;
+  try {
+    url = new URL(source, location.href);
+    if (!/^https?:$/.test(url.protocol)) throw new Error("Unsupported link");
+  } catch {
+    showReviewEmpty("That project link isn't a web address the review page can open.", true);
+    return;
+  }
+  showReviewEmpty("Loading the carousel…");
+  document.getElementById("review-empty").querySelector("label").hidden = true;
+  try {
+    const response = await fetch(url, { credentials: "omit" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    showReviewProject(parseProject(await response.text()));
+  } catch (err) {
+    console.error(err);
+    document.getElementById("review-empty").querySelector("label").hidden = false;
+    showReviewEmpty("Couldn't load the carousel from that link. The file may have moved, or the site it's on doesn't let other sites read it. If you have the project file, open it here instead.", true);
+  }
+}
+
+document.getElementById("open-review").addEventListener("click", () => openReview({ fromEditor: true }));
+document.getElementById("close-review").addEventListener("click", closeReview);
+document.getElementById("review-previous").addEventListener("click", () => goToReviewSlide(review.index - 1));
+document.getElementById("review-next").addEventListener("click", () => goToReviewSlide(review.index + 1));
+
+document.getElementById("review-open-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    showReviewProject(parseProject(await file.text()));
+  } catch (err) {
+    console.error(err);
+    showReviewEmpty("That file isn't a carousel project. Pick a .json file saved with 💾 Save Project.", true);
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (!review.active || e.ctrlKey || e.metaKey || e.altKey) return;
+  const targets = { ArrowLeft: review.index - 1, ArrowRight: review.index + 1, Home: 0, End: slides.length - 1 };
+  if (e.key in targets) {
+    e.preventDefault();
+    goToReviewSlide(targets[e.key]);
+  } else if (e.key === "Escape") {
+    closeReview();
+  }
+});
+
+// Swipe left or right on the card to move between slides
+let reviewSwipe = null;
+reviewCard.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  reviewSwipe = { x: e.clientX, y: e.clientY };
+});
+reviewCard.addEventListener("pointerup", (e) => {
+  if (!reviewSwipe) return;
+  const dx = e.clientX - reviewSwipe.x;
+  const dy = e.clientY - reviewSwipe.y;
+  reviewSwipe = null;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) goToReviewSlide(review.index + (dx < 0 ? 1 : -1));
+});
+reviewCard.addEventListener("pointercancel", () => { reviewSwipe = null; });
+
+window.addEventListener("DOMContentLoaded", () => {
+  updateInterface();
+  paintSwatchPictures();
+
+  const params = new URLSearchParams(location.search);
+  if (params.has("project")) {
+    openReview({ fromEditor: false });
+    loadReviewFromUrl(params.get("project"));
+  } else if (params.has("review")) {
+    openReview({ fromEditor: false });
+    showReviewEmpty("Open a carousel project file to review it. Nothing you open here is uploaded anywhere.");
+  }
+});
+
+/* Documentation for using this tool */
+const documentation = document.createElement('div');
+documentation.innerHTML = `
+  <style>
+    #tool-docs {
+      background: #f0f0f0;
+      border-top: 1px solid #ccc;
+      padding: 15px;
+      margin-top: 20px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    #tool-docs h3 {
+      margin-top: 0;
+      color: #333;
+    }
+    #tool-docs ul {
+      margin: 10px 0;
+      padding-left: 20px;
+    }
+    #tool-docs li {
+      margin-bottom: 5px;
+    }
+    #tool-docs code {
+      background: #e8e8e8;
+      padding: 2px 4px;
+      border-radius: 3px;
+    }
+  </style>
+  <div id="tool-docs">
+    <h3>How to Use This Carousel Tool</h3>
+    <ul>
+      <li><strong>Navigation:</strong> Use the arrow buttons or keyboard arrows to move between slides</li>
+      <li><strong>Download Individual Slide:</strong> Click "Download Selected Slide" to download only the currently displayed slide</li>
+      <li><strong>Download All Slides:</strong> Click "Download Carousel" to download all slides as PNG files</li>
+      <li><strong>Replacing Existing Files:</strong> When downloading the full carousel, you'll need to manually delete old versions first before using new ones</li>
+      <li><strong>File Naming:</strong> Slides are saved as "carousel-slide-01.png", "carousel-slide-02.png", etc.</li>
+    </ul>
+  </div>
+`;
+document.body.appendChild(documentation);
+
+// Version label: the deploy workflow fills in the version and build; opened locally it reads "dev"
+(() => {
+  const label = document.getElementById("app-version");
+  if (label.textContent.startsWith("__")) label.textContent = "dev";
+  if (!label.dataset.build.startsWith("__")) label.title = label.dataset.build;
+})();
