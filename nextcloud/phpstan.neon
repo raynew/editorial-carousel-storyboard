@@ -1,0 +1,8 @@
+# Checks lib/ against Nextcloud's public API (nextcloud/ocp). Run: vendor/bin/phpstan
+parameters:
+  level: 6
+  paths: [lib]
+  scanDirectories: [vendor/nextcloud/ocp]
+  ignoreErrors:
+    # Nextcloud's response classes are generic in name only; spelling the types out adds nothing here
+    - identifier: missingType.generics

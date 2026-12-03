@@ -1434,7 +1434,7 @@ function findSlideInAdjacentRow(direction) {
 }
 
 document.addEventListener("keydown", (e) => {
-  if (review.active || railDrag || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+  if (review.active || railDrag || document.querySelector("dialog[open]") || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
 
   if (e.key === "Delete" || e.key === "Backspace") {
     e.preventDefault();
@@ -1887,12 +1887,276 @@ reviewCard.addEventListener("pointerup", (e) => {
 });
 reviewCard.addEventListener("pointercancel", () => { reviewSwipe = null; });
 
+// NEXTCLOUD APP. When the Nextcloud app serves this page, <html> carries its settings as data- attributes:
+// data-host="nextcloud" for the editor, or "nextcloud-review" for a review link. On GitHub Pages there are none
+// and none of this runs.
+const host = document.documentElement.dataset;
+const nextcloud = host.host === "nextcloud" ? {
+  folder: host.folder,       // where carousels are saved, e.g. "/Carousels"
+  dav: host.dav,             // the user's files over WebDAV
+  shares: host.shares,       // Nextcloud's sharing API
+  reviewUrl: host.reviewUrl, // a review link, with __TOKEN__ for the share token
+  file: null                 // the open carousel's path in the user's files, once opened or saved
+} : null;
+const PROJECT_EXTENSION = ".carousel.json";
+
+// Nextcloud needs its request token on every change. The Nextcloud page around the editor's frame keeps a fresh
+// one; the one in the page is the fallback.
+function requestToken() {
+  try {
+    if (window.parent !== window && window.parent.OC && window.parent.OC.requestToken) return window.parent.OC.requestToken;
+  } catch { /* not the same site */ }
+  return host.requesttoken;
+}
+
+function projectName(path) {
+  const name = path.split("/").pop();
+  return name.endsWith(PROJECT_EXTENSION) ? name.slice(0, -PROJECT_EXTENSION.length) : name.replace(/\.json$/i, "");
+}
+
+async function dav(method, path, { body, headers = {} } = {}) {
+  const url = nextcloud.dav + path.split("/").map(encodeURIComponent).join("/");
+  return fetch(url, { method, body, credentials: "same-origin", headers: { requesttoken: requestToken(), ...headers } });
+}
+
+async function listProjects() {
+  const response = await dav("PROPFIND", nextcloud.folder, {
+    headers: { Depth: "1", "Content-Type": "application/xml; charset=utf-8" },
+    body: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:getlastmodified/><d:resourcetype/></d:prop></d:propfind>'
+  });
+  if (response.status === 404) return [];
+  if (!response.ok) throw new Error(`Couldn't read your ${nextcloud.folder} folder (${response.status}).`);
+  const xml = new DOMParser().parseFromString(await response.text(), "application/xml");
+  return [...xml.getElementsByTagNameNS("DAV:", "response")]
+    .filter((entry) => entry.getElementsByTagNameNS("DAV:", "collection").length === 0)
+    .map((entry) => ({
+      name: decodeURIComponent(entry.getElementsByTagNameNS("DAV:", "href")[0].textContent.split("/").filter(Boolean).pop()),
+      modified: new Date(entry.getElementsByTagNameNS("DAV:", "getlastmodified")[0]?.textContent || 0)
+    }))
+    .filter((file) => file.name.toLowerCase().endsWith(".json"))
+    .sort((a, b) => b.modified - a.modified);
+}
+
+async function ocs(method, params) {
+  const url = new URL(nextcloud.shares, location.href);
+  url.searchParams.set("format", "json");
+  let body;
+  if (method === "GET") Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
+  else body = new URLSearchParams(params);
+  const response = await fetch(url, {
+    method, body, credentials: "same-origin",
+    headers: { "OCS-APIRequest": "true", requesttoken: requestToken(), Accept: "application/json" }
+  });
+  const json = await response.json().catch(() => null);
+  const meta = json && json.ocs && json.ocs.meta;
+  if (!response.ok || !meta || meta.status !== "ok") throw new Error((meta && meta.message) || `Nextcloud said no (${response.status}).`);
+  return json.ocs.data;
+}
+
+// One dialog for all three jobs. Resolves with the value of the button pressed, or "" for Esc.
+const ncDialog = document.getElementById("nextcloud-dialog");
+function askDialog({ title, body = [], actions }) {
+  document.getElementById("nextcloud-dialog-title").textContent = title;
+  document.getElementById("nextcloud-dialog-body").replaceChildren(...body);
+  document.getElementById("nextcloud-dialog-actions").replaceChildren(...actions.map(({ label, value, primary }) => {
+    const button = document.createElement("button");
+    button.value = value;
+    button.textContent = label;
+    button.className = "action-button " + (primary ? "bg-[#0c3150] text-white hover:bg-[#08243a]" : "border border-[#0c3150]/30 text-[#0c3150] bg-white hover:bg-[#f7f0df]");
+    return button;
+  }));
+  ncDialog.returnValue = "";
+  ncDialog.showModal();
+  return new Promise((resolve) => ncDialog.addEventListener("close", () => resolve(ncDialog.returnValue), { once: true }));
+}
+
+function paragraph(text) {
+  const p = document.createElement("p");
+  p.textContent = text;
+  return p;
+}
+
+function showNextcloudFile() {
+  document.getElementById("nextcloud-file").textContent = nextcloud.file ? projectName(nextcloud.file) : "Not saved yet";
+  document.getElementById("nextcloud-file").title = nextcloud.file || "";
+}
+
+// Asks for a name for a new carousel. Resolves with its path, or null if cancelled.
+async function askSavePath() {
+  const label = document.createElement("label");
+  label.textContent = "Carousel name";
+  label.htmlFor = "nextcloud-save-name";
+  const input = document.createElement("input");
+  input.id = "nextcloud-save-name";
+  input.className = "field-control";
+  input.maxLength = 120;
+  input.value = nextcloud.file ? projectName(nextcloud.file) : "";
+  setTimeout(() => input.select());
+  const choice = await askDialog({
+    title: "Save carousel",
+    body: [paragraph(`It's saved in your ${nextcloud.folder} folder in Nextcloud Files.`), label, input],
+    actions: [{ label: "Save", value: "save", primary: true }, { label: "Cancel", value: "" }]
+  });
+  // Slashes and characters Nextcloud refuses in file names become dashes
+  const name = input.value.trim().replace(/[\\/:*?"<>|]+/g, "-").replace(/^\.+/, "");
+  if (choice !== "save" || !name) return null;
+  return `${nextcloud.folder}/${name}${PROJECT_EXTENSION}`;
+}
+
+async function saveToNextcloud({ askName = false } = {}) {
+  let path = nextcloud.file;
+  if (!path || askName) {
+    path = await askSavePath();
+    if (!path) return false;
+    const exists = await dav("HEAD", path);
+    if (exists.ok && path !== nextcloud.file) {
+      const replace = await askDialog({
+        title: "Replace it?",
+        body: [paragraph(`There's already a carousel called "${projectName(path)}". Saving replaces it.`)],
+        actions: [{ label: "Replace", value: "replace", primary: true }, { label: "Cancel", value: "" }]
+      });
+      if (replace !== "replace") return false;
+    }
+  }
+  setMessage("Saving to Nextcloud…");
+  const folder = await dav("MKCOL", nextcloud.folder);
+  // 405 means the folder is already there
+  if (!folder.ok && folder.status !== 405) throw new Error(`Couldn't create your ${nextcloud.folder} folder (${folder.status}).`);
+  const saved = await dav("PUT", path, { body: JSON.stringify(slides, null, 2), headers: { "Content-Type": "application/json" } });
+  if (!saved.ok) throw new Error(`Couldn't save the carousel (${saved.status}).`);
+  nextcloud.file = path;
+  showNextcloudFile();
+  setMessage(`Saved "${projectName(path)}" to ${nextcloud.folder}.`);
+  return true;
+}
+
+async function openFromNextcloud() {
+  setMessage("Looking in your Carousels folder…");
+  const files = await listProjects();
+  setMessage("");
+  const list = document.createElement("ul");
+  list.className = "nc-file-list";
+  files.forEach((file) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.value = file.name;
+    const name = document.createElement("span");
+    name.textContent = projectName(file.name);
+    const when = document.createElement("small");
+    when.textContent = file.modified.getTime() ? file.modified.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
+    button.append(name, when);
+    item.appendChild(button);
+    list.appendChild(item);
+  });
+  const choice = await askDialog({
+    title: "Open a carousel",
+    body: files.length ? [list] : [paragraph(`There are no carousels in your ${nextcloud.folder} folder yet. Save one to see it here.`)],
+    actions: [{ label: "Cancel", value: "" }]
+  });
+  if (!choice) return;
+  const path = `${nextcloud.folder}/${choice}`;
+  setMessage(`Opening "${projectName(path)}"…`);
+  const response = await dav("GET", path);
+  if (!response.ok) throw new Error(`Couldn't open the carousel (${response.status}).`);
+  const opened = parseProject(await response.text());
+  slides.length = 0;
+  slides.push(...opened);
+  activeIndex = 0;
+  selectedSlides.clear();
+  selectionAnchor = null;
+  nextcloud.file = path;
+  showNextcloudFile();
+  updateInterface();
+  setMessage(`Opened "${projectName(path)}".`);
+  recheckAiFlags(opened);
+}
+
+// Saves, then finds or makes a read-only public link to the file and shows the review link for it
+async function getReviewLink() {
+  if (!(await saveToNextcloud())) return;
+  setMessage("Getting the review link…");
+  const shares = await ocs("GET", { path: nextcloud.file, reshares: "false" });
+  const now = new Date();
+  let share = shares.find((s) => s.share_type === 3 && !s.password && !(s.expiration && new Date(s.expiration) < now));
+  if (!share) share = await ocs("POST", { path: nextcloud.file, shareType: "3", permissions: "1" });
+  const link = nextcloud.reviewUrl.replace("__TOKEN__", encodeURIComponent(share.token));
+  setMessage("");
+
+  const row = document.createElement("div");
+  row.className = "nc-link-row";
+  const input = document.createElement("input");
+  input.className = "field-control";
+  input.readOnly = true;
+  input.value = link;
+  input.setAttribute("aria-label", "Review link");
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "action-button bg-[#1e8885] text-white hover:bg-[#176e6b]";
+  copy.textContent = "Copy";
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      copy.textContent = "Copied";
+    } catch {
+      input.select();
+      copy.textContent = "Press ⌘C / Ctrl+C";
+    }
+  });
+  row.append(input, copy);
+  const choice = await askDialog({
+    title: "Review link",
+    body: [
+      paragraph("Anyone with this link can see the carousel, read-only, without signing in. It always shows the last saved version."),
+      row,
+      paragraph("To stop sharing, remove the public link from the file's sharing settings in Nextcloud Files.")
+    ],
+    actions: [{ label: "Done", value: "done", primary: true }, { label: "Open it", value: "open" }]
+  });
+  if (choice === "open") window.open(link, "_blank", "noopener");
+}
+
+// Runs one of the Nextcloud actions, showing any failure under the editor
+function nextcloudAction(action) {
+  return async () => {
+    try {
+      await action();
+    } catch (err) {
+      console.error(err);
+      setMessage("Error: " + err.message);
+    }
+  };
+}
+
+if (nextcloud) {
+  const bar = document.getElementById("nextcloud-bar");
+  bar.classList.replace("hidden", "flex");
+  document.getElementById("nextcloud-open").addEventListener("click", nextcloudAction(openFromNextcloud));
+  document.getElementById("nextcloud-save").addEventListener("click", nextcloudAction(() => saveToNextcloud()));
+  document.getElementById("nextcloud-share").addEventListener("click", nextcloudAction(getReviewLink));
+  // Ctrl/⌘+S saves to Nextcloud instead of the browser's "save page"
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s" && !review.active && !ncDialog.open) {
+      e.preventDefault();
+      nextcloudAction(() => saveToNextcloud())();
+    }
+  });
+}
+
 window.addEventListener("DOMContentLoaded", () => {
   updateInterface();
   paintSwatchPictures();
 
   const params = new URLSearchParams(location.search);
-  if (params.has("project")) {
+  if (host.host === "nextcloud-review") {
+    // A Nextcloud review link: the page comes with the address of the shared project
+    openReview({ fromEditor: false });
+    const title = projectName(host.projectName || "");
+    if (title) {
+      document.querySelector(".review-title").textContent = title;
+      document.title = title + " · Carousel review";
+    }
+    loadReviewFromUrl(host.projectUrl);
+  } else if (params.has("project")) {
     openReview({ fromEditor: false });
     loadReviewFromUrl(params.get("project"));
   } else if (params.has("review")) {

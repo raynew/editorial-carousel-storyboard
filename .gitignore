@@ -5,3 +5,5 @@ desktop.ini
 .idea/
 .vscode/
 node_modules/
+dist/
+nextcloud/vendor/

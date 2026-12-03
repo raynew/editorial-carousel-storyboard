@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>carousel_editor</id>
+	<name>Carousel Editor</name>
+	<summary>Design Instagram portrait carousels and share them for review</summary>
+	<description><![CDATA[The editorial carousel editor inside Nextcloud. Carousels are saved as files in your Carousels folder, and a review link shows a finished deck read-only to anyone you send it to.]]></description>
+	<!-- Bump with every release you install, or Nextcloud won't run the update. -->
+	<version>0.1.0</version>
+	<licence>agpl</licence>
+	<author>King Kind</author>
+	<namespace>CarouselEditor</namespace>
+	<category>multimedia</category>
+	<category>files</category>
+	<bugs>https://github.com/raynew/editorial-carousel-storyboard/issues</bugs>
+	<dependencies>
+		<php min-version="8.3"/>
+		<!-- Nextcloud switches the app off on a newer major version than max-version. Test, then raise it. -->
+		<nextcloud min-version="35" max-version="35"/>
+	</dependencies>
+	<navigations>
+		<navigation>
+			<name>Carousels</name>
+			<route>carousel_editor.page.index</route>
+			<icon>app.svg</icon>
+		</navigation>
+	</navigations>
+</info>

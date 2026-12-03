@@ -1,0 +1,9 @@
+{
+  "name": "kingkind/carousel-editor-nextcloud",
+  "description": "Nextcloud app wrapper for the carousel editor. The PHP needs no dependencies at run time; nextcloud/ocp is only for checking the code against Nextcloud's API.",
+  "license": "AGPL-3.0-or-later",
+  "autoload": { "psr-4": { "OCA\\CarouselEditor\\": "lib/" } },
+  "require-dev": { "nextcloud/ocp": "dev-stable35",
+    "phpstan/phpstan": "^2" },
+  "config": { "platform": { "php": "8.3" } }
+}

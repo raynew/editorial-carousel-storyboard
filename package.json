@@ -1,9 +1,10 @@
 {
   "name": "editorial-carousel-storyboard",
   "private": true,
-  "description": "Builds the editor's Tailwind CSS. The editor itself needs no build: open carousel-editor/carousel.html.",
+  "description": "Builds the editor's Tailwind CSS and the Nextcloud app. The editor itself needs no build: open carousel-editor/carousel.html.",
   "scripts": {
-    "build:css": "tailwindcss -c tailwind.config.js -i tailwind.input.css -o carousel-editor/tailwind.css --minify"
+    "build:css": "tailwindcss -c tailwind.config.js -i tailwind.input.css -o carousel-editor/tailwind.css --minify",
+    "build:nextcloud": "scripts/build-nextcloud-app.sh"
   },
   "devDependencies": {
     "tailwindcss": "3.4.17"

@@ -16,7 +16,14 @@
   <div class="max-w-7xl mx-auto">
     <div class="flex flex-wrap items-center justify-between gap-5">
       <h1 class="display-serif font-bold leading-none text-xl">The Carousel Editor</h1>
-      <div class="flex items-center gap-4">
+      <div class="flex flex-wrap items-center justify-end gap-4">
+        <!-- Shown only when the editor runs in the Nextcloud app -->
+        <div id="nextcloud-bar" class="hidden flex-wrap items-center justify-end gap-2">
+          <span id="nextcloud-file" class="max-w-[16rem] truncate text-xs font-bold text-[#d9e3de]" aria-live="polite">Not saved yet</span>
+          <button type="button" id="nextcloud-open" class="action-button bg-[#1e8885] text-white hover:bg-[#176e6b]" title="Open a carousel from your Carousels folder">Open</button>
+          <button type="button" id="nextcloud-save" class="action-button bg-[#c89834] text-[#10191d] hover:bg-[#b38629]" title="Save this carousel to your Carousels folder">Save</button>
+          <button type="button" id="nextcloud-share" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]" title="Save, then get a link that shows the deck read-only">Get review link</button>
+        </div>
         <p class="hidden sm:block text-[#c89834] text-xs uppercase tracking-[0.18em] font-extrabold">Instagram portrait 4 : 5</p>
         <button type="button" id="open-review" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]" title="See the deck the way a reviewer will: read-only, one slide at a time">Review mode</button>
       </div>
@@ -349,6 +356,15 @@
   </div>
   <div id="review-dots" class="review-dots" role="group" aria-label="Slides"></div>
 </div>
+
+<!-- Nextcloud app: the Open, Save and review link dialogs. Buttons close it with their value. -->
+<dialog id="nextcloud-dialog" class="nc-dialog" aria-labelledby="nextcloud-dialog-title">
+  <form method="dialog">
+    <h2 id="nextcloud-dialog-title" class="display-serif"></h2>
+    <div id="nextcloud-dialog-body"></div>
+    <div id="nextcloud-dialog-actions" class="nc-dialog-actions"></div>
+  </form>
+</dialog>
 
 <!-- The deploy workflow fills in the version and build; opened locally it reads "dev" -->
 <div id="app-version" data-build="__APP_BUILD__">__APP_VERSION__</div>
