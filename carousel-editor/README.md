@@ -92,7 +92,7 @@ Outside text fields and dropdowns: arrow keys move between slides, Shift+arrow e
 
 ### Textured wallpapers and text-only slides
 
-The top of the **Story structure** panel has a row of wallpaper swatches. Picking one makes the slide a text-only slide: the photo is hidden, the text is switched on, and the text and border colours change to ones that read well on that texture (change them afterwards if you like). **Photo** puts the slide's photo back, with the layout, tint and colours it had before. The photo stays on the slide while it's text-only, but it isn't shown, exported or counted in the duplicate and AI notices, and folder upload skips text-only slides. Choosing **Text only (Textured wallpaper)** in Slide composition does the same with cream paper, and **Add text slide** adds a new text slide after the open one, on the same wallpaper.
+The top of the **Story structure** panel has a row of wallpaper swatches. Picking one makes the slide a text-only slide: the photo is hidden, the text is switched on, and the text and border colours change to ones that read well on that texture (change them afterwards if you like). **Photo** puts the slide's photo back, with the layout, tint and colours it had before. The photo stays on the slide while it's text-only, but it isn't shown, exported or counted in the duplicate and AI notices, and folder upload skips text-only slides. Choosing **Text only (Textured wallpaper)** in Slide composition does the same with cream paper, and **＋ Text slide** adds a new text slide after the open one, on the same wallpaper.
 
 The textures (cream paper, watercolour wash, riso glow, gold-vein marble, terrazzo, kraft paper, midnight gold leaf, chalkboard) are painted in the browser by `WALLPAPERS[key].paint` from a fixed seed, so each looks the same every time and only the key is saved in the project. `paintWallpaper(key, scale)` paints one at any size. The preview paints each wallpaper the first time a slide shows it (`getWallpaperArt`), the swatches and slide thumbs use a small copy (`getWallpaperThumb`), and the export paints it at full 2160 × 2700 so the grain stays sharp (`getExportWallpaper`). Soft shapes use the canvas blur filter, or radial gradients in browsers without it. On a text-only slide the headline block sits in the middle of the card.
 
@@ -149,9 +149,9 @@ It only reads what the metadata says. Social platforms, messaging apps and scree
 
 ### Adding photos
 
-- **Photo as new slide** adds a slide after the open one for each photo picked, in file name order. It takes the open slide's font, frame, border and fit, and its layout if that's photo-first or text-first.
+- **＋ Photo slides** (under the slides) adds a slide after the open one for each photo picked, in file name order. It takes the open slide's font, frame, border and fit, and its layout if that's photo-first or text-first.
 - **Replace photo** (**Add photo** on a slide without one) swaps the open slide's photo and resets its zoom and any dragged position. **Replace photo 2** does the same for the bottom photo of a stacked slide.
-- **Upload photo folder** loads every image in the chosen folder, including subfolders, as one slide per photo in file name order. Empty slides fill first, then new slides are added.
+- **＋ Photo folder** (under the slides) loads every image in the chosen folder, including subfolders, as one slide per photo in file name order. Empty slides fill first, then new slides are added.
 
 ### Zoom and crop
 
@@ -197,8 +197,9 @@ These are not named functions; they are listeners on buttons and inputs.
 | **Photo 1 / Photo 2** | Converts the file to a data URL and paints the card |
 | **Save file** (header) | Downloads `<carousel>.carousel.json` with the full `slides` array, photos included. In Nextcloud: Export ▸ Download project file |
 | **Open file** (header) | Checks the file with `parseProject`, replaces `slides` (`replaceSlides`), selects slide 1. In Nextcloud: Export ▸ Import a project file, which also detaches the open Nextcloud carousel so Save asks for a name |
-| **Previous / Next** | Move `activeIndex` and refresh |
-| **Add slide** | Appends a blank beat and selects it |
+| **← Previous / Next →** | Move `activeIndex` and refresh |
+| **⬇ This slide** | Downloads the open slide as a PNG |
+| **＋ Slide** | Appends a blank beat and selects it |
 | **Duplicate** | Inserts a copy after the current slide; appends ` (copy)` to the headline if there is one |
 | **Delete** | Removes the current slide; refuses to delete the last remaining slide |
 | **Download slides** (header) | Renders each slide to a 2160×2700 PNG (`<carousel>-slide-01.png`, …, or `carousel-slide-01.png` when opened locally) and downloads them one by one. In Nextcloud: Export ▸ Download slides |

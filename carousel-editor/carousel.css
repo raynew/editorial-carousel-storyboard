@@ -310,10 +310,6 @@ textarea.field-control { min-height: 84px; resize: vertical; }
 #rail-slot-editor > section { margin: 0 0 1.25rem; }
 
 @media (min-width: 1024px) {
-  /* In both layouts, so the panel keeps its height and Hide all text stays under the pointer when toggled */
-  #photo-source-row { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
-  #photo-source-row > div { margin-top: 0; }
-  #photo-source-row .action-button { white-space: nowrap; }
   #layout-type { font-size: 0.875rem; }
 }
 
@@ -578,3 +574,22 @@ body.is-reviewing > :not(#review-mode) { display: none !important; }
 .zoom-hint { margin-top: 0.4rem; color: #d9e3de; font-size: 0.72rem; line-height: 1.4; }
 .zoom-hint kbd { padding: 0 0.3rem; border: 1px solid rgba(255, 250, 240, 0.4); border-radius: 4px; font-family: inherit; font-size: 0.68rem; }
 .zoom-reset.is-on { border-color: var(--gold); background: var(--gold); color: #10191d; }
+
+/* BUTTON STYLES. One gold button, the final step (.final-action); cream for sharing; outlines for the rest. */
+.btn-outline-light { border: 2px solid rgba(255, 250, 240, 0.55); background: transparent; color: #fffaf0; }
+.btn-outline-light:hover { border-color: #fffaf0; background: rgba(255, 250, 240, 0.1); }
+.btn-outline-light:disabled { opacity: 0.4; cursor: default; transform: none; }
+.btn-outline { border: 1.5px solid rgba(12, 49, 80, 0.3); background: #fff; color: var(--blue); }
+.btn-outline:hover { border-color: var(--blue); background: var(--cream); }
+.btn-outline-danger { border: 1.5px solid #b65045; background: transparent; color: #9d382f; }
+.btn-outline-danger:hover { background: #f8dfd8; }
+
+/* Slide actions, under the slide rail */
+.slide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.25rem; }
+.slide-actions .action-button { padding: 0.55rem 0.8rem; font-size: 0.74rem; }
+.slide-actions-gap { flex: 1 1 0; min-width: 0.5rem; }
+#inline-previous, #inline-next, #download-selected-slide { white-space: nowrap; }
+@media (max-width: 520px) {
+  .wide-label { display: none; }
+  #inline-previous, #inline-next, #download-selected-slide { min-width: 2.75rem; padding-inline: 0.8rem; }
+}

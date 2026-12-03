@@ -17,11 +17,14 @@
     <div class="flex flex-wrap items-center justify-between gap-5">
       <h1 class="display-serif font-bold leading-none text-xl">The Carousel Editor</h1>
       <div class="flex flex-wrap items-center justify-end gap-4">
+        <p class="hidden xl:block text-[#c89834] text-xs uppercase tracking-[0.18em] font-extrabold">Instagram portrait 4 : 5</p>
+        <button type="button" id="open-help" class="help-button" aria-label="Help: how to use the editor" title="Help (?)">?</button>
+        <button type="button" id="open-review" class="action-button btn-outline-light" title="See the deck the way a reviewer will: read-only, one slide at a time">Review mode</button>
         <!-- Shown only when the editor runs in the Nextcloud app -->
         <div id="nextcloud-bar" class="hidden flex-wrap items-center justify-end gap-2">
           <span id="nextcloud-file" class="max-w-[16rem] truncate text-xs font-bold text-[#d9e3de]" aria-live="polite">Not saved yet</span>
-          <button type="button" id="nextcloud-open" class="action-button bg-[#1e8885] text-white hover:bg-[#176e6b]" title="Your saved carousels and their review links">Carousels</button>
-          <button type="button" id="nextcloud-save" class="action-button border-2 border-[#fffaf0]/70 bg-transparent text-[#fffaf0] hover:bg-[#fffaf0]/10" title="Save this carousel to your Carousels folder">Save</button>
+          <button type="button" id="nextcloud-open" class="action-button btn-outline-light" title="Your saved carousels and their review links">Carousels</button>
+          <button type="button" id="nextcloud-save" class="action-button btn-outline-light" title="Save this carousel to your Carousels folder">Save</button>
           <button type="button" id="nextcloud-share" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]" title="Save, then get a link that shows the deck read-only">Get review link</button>
           <details id="export-menu" class="export-menu">
             <summary class="action-button final-action" title="The last step: save the finished slides as PNGs">
@@ -35,16 +38,13 @@
         </div>
         <!-- Saving, opening and downloading. In the Nextcloud app these move into the Export menu. -->
         <div id="file-actions" class="flex flex-wrap items-center justify-end gap-2">
-          <label id="import-project-button" class="action-button bg-[#1e8885] text-white hover:bg-[#176e6b] cursor-pointer m-0" title="Open a project file saved with Save file">
+          <label id="import-project-button" class="action-button btn-outline-light cursor-pointer m-0" title="Open a project file saved with Save file">
             <span class="file-action-label">📂 Open file</span>
             <input type="file" id="import-project" accept=".json" class="hidden">
           </label>
-          <button type="button" id="export-project" class="action-button bg-[#c89834] text-[#10191d] hover:bg-[#b38629]" title="Download the whole carousel, photos included, as a project file"><span class="file-action-label">💾 Save file</span></button>
+          <button type="button" id="export-project" class="action-button btn-outline-light" title="Download the whole carousel, photos included, as a project file"><span class="file-action-label">💾 Save file</span></button>
           <button type="button" id="download-carousel" class="action-button final-action" title="The last step: download every slide as a 2160 × 2700 PNG"><span class="file-action-label">⬇ Download slides</span></button>
         </div>
-        <p class="hidden sm:block text-[#c89834] text-xs uppercase tracking-[0.18em] font-extrabold">Instagram portrait 4 : 5</p>
-        <button type="button" id="open-help" class="help-button" aria-label="Help: how to use the editor" title="Help (?)">?</button>
-        <button type="button" id="open-review" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]" title="See the deck the way a reviewer will: read-only, one slide at a time">Review mode</button>
       </div>
     </div>
   </div>
@@ -60,7 +60,10 @@
           <p class="text-[#1e8885] text-xs uppercase tracking-[0.18em] font-extrabold mb-2">Story workshop</p>
           <h2 class="display-serif text-[#10191d] font-bold leading-tight text-2xl">Shape the narrative</h2>
         </div>
-        <p id="slide-position" class="text-[#0c3150] font-extrabold text-sm">Slide 1 of 6</p>
+        <label class="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-bold text-[#10191d] cursor-pointer bg-white px-3 py-1.5 rounded-md border border-[#0c3150]/15">
+          <input type="checkbox" id="hide-text" class="w-4 h-4 accent-[#1e8885]">
+          Hide all text
+        </label>
       </div>
 
       <section class="bg-[#0c3150] rounded-xl p-5 shadow-sm text-[#fffaf0] mb-5">
@@ -69,18 +72,7 @@
         </div>
         
         <div id="photo-source-row">
-          <div class="mt-4 flex flex-wrap gap-2">
-            <label class="action-button bg-[#c89834] text-[#10191d] hover:bg-[#b38629] cursor-pointer m-0" title="Adds a new slide after this one with the photo in it. Pick several photos to add a slide for each.">
-              ➕ Photo as new slide
-              <input type="file" id="new-slide-photo" accept="image/*" multiple class="hidden">
-            </label>
-            <label class="action-button bg-[#c89834] text-[#10191d] hover:bg-[#b38629] cursor-pointer m-0" title="Empty slides fill first, then new slides are added.">
-              📁 Upload photo folder
-              <input type="file" id="folder-upload" webkitdirectory multiple class="hidden">
-            </label>
-          </div>
-
-          <div class="mt-4">
+          <div>
             <label class="block text-sm font-bold mb-2 text-[#fffaf0]">Slide composition</label>
             <select id="layout-type" class="field-control bg-[#fffaf0] text-[#10191d] font-bold">
               <option value="photo-first">Photo-first (Full Background)</option>
@@ -160,13 +152,6 @@
             <button type="button" id="photo-zoom-reset-2" class="zoom-reset">Reset</button>
           </div>
         </div>
-      </section>
-
-      <section class="flex flex-wrap items-center gap-x-4 gap-y-2 bg-[#fffaf0] border border-[#0c3150]/15 rounded-xl px-5 py-3 shadow-sm mb-5">
-        <label class="flex items-center gap-2 text-sm font-bold text-[#10191d] cursor-pointer bg-white px-3 py-1.5 rounded-md border border-[#0c3150]/15">
-          <input type="checkbox" id="hide-text" class="w-4 h-4 accent-[#1e8885]">
-          Hide all text
-        </label>
       </section>
 
       <div id="rail-slot-editor"></div>
@@ -258,12 +243,6 @@
           </div>
         </section>
 
-        <section class="flex flex-wrap gap-2 items-center">
-          <button type="button" id="add-slide" class="action-button bg-[#1e8885] text-white hover:bg-[#176e6b]">Add slide</button>
-          <button type="button" id="add-text-slide" class="action-button bg-[#ead9aa] text-[#0c3150] hover:bg-[#dfca90]" title="Adds a text-only slide on a textured wallpaper">Add text slide</button>
-          <button type="button" id="duplicate-slide" class="action-button bg-[#0c3150] text-white hover:bg-[#08243a]">Duplicate</button>
-          <button type="button" id="delete-slide" class="action-button border border-[#b65045] text-[#9d382f] bg-transparent hover:bg-[#f8dfd8]">Delete</button>
-        </section>
 
       </form>
       <p id="editor-message" class="mt-4 min-h-6 text-sm font-semibold text-[#1e8885]"></p>
@@ -280,10 +259,10 @@
       
       <div class="bg-[#0c3150] p-3 md:p-4 rounded-sm">
         <div class="flex items-center justify-between gap-3 mb-3">
-          <button type="button" id="inline-previous" class="action-button bg-[#1e8885] text-white">Previous</button>
+          <button type="button" id="inline-previous" class="action-button btn-outline-light" aria-label="Previous slide">←<span class="wide-label"> Previous</span></button>
           <span id="inline-counter" class="text-[#fffaf0] text-sm font-extrabold tracking-[0.08em]">Slide 1 of 6</span>
-          <button type="button" id="download-selected-slide" class="action-button bg-[#4a148c] text-white">Download Selected Slide</button>
-          <button type="button" id="inline-next" class="action-button bg-[#c89834] text-[#10191d]">Next</button>
+          <button type="button" id="download-selected-slide" class="action-button btn-outline-light" title="Download this slide as a 2160 × 2700 PNG" aria-label="Download this slide">⬇<span class="wide-label"> This slide</span></button>
+          <button type="button" id="inline-next" class="action-button btn-outline-light" aria-label="Next slide"><span class="wide-label">Next </span>→</button>
         </div>
         
         <!-- THE CARD -->
@@ -323,6 +302,22 @@
           <p id="selection-count" class="text-xs font-bold text-[#0c3150] mr-auto"></p>
           <button type="button" id="clear-selection" class="text-xs font-bold text-[#0c3150] hover:underline px-2 py-1">Clear</button>
           <button type="button" id="delete-selected" class="text-xs font-bold text-white bg-[#9d382f] hover:bg-[#b65045] rounded-md px-3 py-1.5">Delete selected</button>
+        </div>
+        <!-- Everything that adds or removes slides, next to the slides. New slides go after the open one. -->
+        <div id="slide-actions" class="slide-actions">
+          <button type="button" id="add-slide" class="action-button btn-outline">＋ Slide</button>
+          <button type="button" id="add-text-slide" class="action-button btn-outline" title="Adds a text-only slide on a textured wallpaper">＋ Text slide</button>
+          <label class="action-button btn-outline cursor-pointer m-0" title="Adds a slide after the open one with the photo in it. Pick several photos to add a slide for each.">
+            ＋ Photo slides
+            <input type="file" id="new-slide-photo" accept="image/*" multiple class="hidden">
+          </label>
+          <label class="action-button btn-outline cursor-pointer m-0" title="One slide per photo in a folder, in file name order. Empty slides fill first.">
+            ＋ Photo folder
+            <input type="file" id="folder-upload" webkitdirectory multiple class="hidden">
+          </label>
+          <span class="slide-actions-gap" aria-hidden="true"></span>
+          <button type="button" id="duplicate-slide" class="action-button btn-outline">Duplicate</button>
+          <button type="button" id="delete-slide" class="action-button btn-outline-danger">Delete</button>
         </div>
       </section>
     </aside>
@@ -390,10 +385,10 @@
       <section>
         <h3>Slides</h3>
         <ul>
-          <li><strong>Add slide</strong> adds a slide at the end. <strong>Add text slide</strong> adds a text-only slide after the open one, on the same wallpaper. <strong>Duplicate</strong> copies the open slide.</li>
-          <li><strong>Photo as new slide</strong> adds a slide after the open one with the photo in it, in the open slide's style. Pick several photos to add a slide for each.</li>
+          <li>The buttons under the slides add and remove them. <strong>＋ Slide</strong> adds a blank slide at the end. <strong>＋ Text slide</strong> adds a text-only slide after the open one, on the same wallpaper. <strong>Duplicate</strong> copies the open slide.</li>
+          <li><strong>＋ Photo slides</strong> adds a slide after the open one with the photo in it, in the open slide's style. Pick several photos to add a slide for each.</li>
           <li><strong>Replace photo</strong> swaps the photo on the open slide (it reads <strong>Add photo</strong> when there isn't one).</li>
-          <li><strong>Upload photo folder</strong> makes one slide per photo, in file name order. Empty slides are filled first, then new ones are added.</li>
+          <li><strong>＋ Photo folder</strong> makes one slide per photo, in file name order. Empty slides are filled first, then new ones are added.</li>
           <li>Pick a wallpaper swatch to turn a slide into a text-only slide. <strong>Photo</strong> puts its photo back.</li>
           <li>The editor warns about photos used twice, and photos whose details say they were made with AI.</li>
         </ul>
@@ -442,7 +437,7 @@
           <li><strong>Export ▸ Download project file</strong> and <strong>Import a project file</strong> move a carousel to or from this computer, e.g. to or from the editor opened locally. An imported carousel is new: Save asks for its name.</li>
         </ul>
         <ul>
-          <li><strong>Download Selected Slide</strong>, above the preview, saves just the open slide.</li>
+          <li><strong>⬇ This slide</strong>, above the preview, downloads just the open slide.</li>
           <li>The preview grows and shrinks with the window, so the whole slide is always in view.</li>
         </ul>
       </section>

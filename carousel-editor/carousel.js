@@ -668,7 +668,6 @@ function fillEditor() {
   
   document.getElementById("image-upload").value = ""; 
   document.getElementById("image-upload-2").value = ""; 
-  document.getElementById("slide-position").textContent = "Slide " + (activeIndex + 1) + " of " + slides.length;
 }
 
 function paintCard(slide, card = document.getElementById("carousel-card")) {
@@ -1405,7 +1404,7 @@ function createBlankSlide() {
   };
 }
 
-// Photo as new slide: each photo gets a new slide after the open one, in the open slide's style
+// ＋ Photo slides: each photo gets a new slide after the open one, in the open slide's style
 document.getElementById("new-slide-photo").addEventListener("change", async function(e) {
   const files = [...e.target.files]
     .filter((file) => file.type.startsWith("image/"))
