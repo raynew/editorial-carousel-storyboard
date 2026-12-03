@@ -98,6 +98,14 @@ The textures (cream paper, watercolour wash, riso glow, gold-vein marble, terraz
 
 Drag any text piece on the preview to move it. It can't be dragged off the card. Double-click a piece, or use **Reset text positions**, to put it back. Offsets are stored per slide in `textOffsets` and applied to the export.
 
+### Preview size
+
+`fitPreviewToWindow()` sizes the preview card to fill the room between its top and the bottom of the window (4:5, so its width is 0.8 × that height), never smaller than 360px tall. It runs on load, on window resize, when the header changes size, and after review mode. It sets `--card-max-w`, which `#carousel-card` uses as its `max-width`.
+
+### Status messages
+
+`setMessage()` writes to the line under the editor and also shows a toast at the bottom of the window, since the file buttons are in the header. Messages ending in `…` are progress and stay until the next one; others fade after six seconds. Messages starting "Error", "Couldn't" or "Download failed" show in red.
+
 ### Help
 
 The **?** button in the header, or the **?** key outside text fields, opens a help dialog (`#help-dialog` in `carousel.html`) with every usage tip in one place. When you add or change a feature, update its tip there. The Saving and sharing section only shows in the Nextcloud app.
@@ -111,7 +119,7 @@ There are three ways in:
 | How | What it shows |
 | --- | --- |
 | **Review mode** button in the header | The slides you're editing, starting on the open slide. **Back to editor** or Esc returns you to the editor, on the slide you were viewing. |
-| `carousel.html?project=<url>` | Loads a project saved with **Save Project** from that address and shows it. There's no way into the editor from here. |
+| `carousel.html?project=<url>` | Loads a project saved with **Save file** from that address and shows it. There's no way into the editor from here. |
 | `carousel.html?review` | Asks the reviewer to open a project file from their computer. The file stays in the browser and isn't uploaded. |
 
 The `?project=` address must be `http` or `https`, and the site hosting the file has to allow other sites to read it (CORS), unless the file is on the same site as the editor. Nextcloud public share links don't allow this by default. If loading fails, the page says so and offers to open the file from the computer instead.
@@ -176,15 +184,14 @@ These are not named functions; they are listeners on buttons and inputs.
 | --- | --- |
 | **Clear all text** | Empties stage, number, headline, body, caption, and CTA on the current slide |
 | **Photo 1 / Photo 2** | Converts the file to a data URL and paints the card |
-| **Save Project** | Downloads `carousel-storyboard-backup.json` with the full `slides` array (including embedded photos) |
-| **Load Project** | Parses a JSON backup, replaces `slides`, selects slide 1 |
+| **Save file** (header) | Downloads `<carousel>.carousel.json` with the full `slides` array, photos included. In Nextcloud: Export ▸ Download project file |
+| **Open file** (header) | Checks the file with `parseProject`, replaces `slides` (`replaceSlides`), selects slide 1. In Nextcloud: Export ▸ Import a project file, which also detaches the open Nextcloud carousel so Save asks for a name |
 | **Previous / Next** | Move `activeIndex` and refresh |
 | **Add slide** | Appends a blank beat and selects it |
 | **Duplicate** | Inserts a copy after the current slide; appends ` (copy)` to the headline if there is one |
 | **Delete** | Removes the current slide; refuses to delete the last remaining slide |
-| **Download Carousel** | Renders each slide to a 2160×2700 PNG (`carousel-slide-01.png`, …) via canvas and triggers a download per slide |
-| **Share to Instagram** | Renders JPEG slides and opens the system share sheet (phones) so you can pick Instagram. Does not skip Instagram’s composer. |
-| **Publish via Meta API** | Uploads JPEGs to your public image host, then creates and publishes a photo or carousel through Instagram’s Graph API. Professional accounts only. |
+| **Download slides** (header) | Renders each slide to a 2160×2700 PNG (`<carousel>-slide-01.png`, …, `carousel-slide-01.png` on GitHub Pages) and downloads them one by one. In Nextcloud: Export ▸ Download slides |
+| **Save slides to Nextcloud** (Nextcloud, Export menu) | Saves, then writes the PNGs to `/Carousels/<name>/slide-01.png` …, replacing the last export and moving slides beyond the current count to the trash |
 
 ### `drawSlideOnCanvas(ctx, slide, targetW, targetH)`
 
@@ -219,23 +226,6 @@ POSTs a slide as multipart `file` to your host. Expects `{ "url": "https://..." 
 Read and write Instagram user ID, token, upload URL, and Graph version in `localStorage` (`carousel-ig-settings`). Tokens never leave this browser unless you click publish.
 
 Export recreates layout (photo-first, text-first, stacked), photo frame, overlay and border, and draws the text exactly as the preview lays it out (see `measureSlideText`).
-
-## Instagram: what is and is not possible
-
-A static page **cannot** silently post to a normal personal Instagram account. Instagram has no “upload these local files as a feed post” API for consumer logins, and unofficial bots violate Instagram’s terms.
-
-Two supported paths:
-
-1. **Share to Instagram (phones)** — uses the Web Share API with the rendered JPEGs. You still confirm the post in the Instagram app. Desktop browsers usually cannot attach files this way; use **Download Carousel** instead.
-2. **Publish via Meta API (Professional accounts)** — official Content Publishing:
-   - Instagram Business or Creator account linked to a Facebook Page
-   - Meta app with `instagram_business_content_publish` (or the equivalent content-publish permission)
-   - Long-lived access token
-   - A **public HTTPS** image host. Meta’s servers download each slide; `file://` and data URLs will not work.
-
-Your upload endpoint should accept `POST` multipart field `file` and return JSON `{"url":"https://cdn.example/slide.jpg"}`. Then this app creates child containers (`is_carousel_item=true`), a parent `CAROUSEL` (2–10 slides) or a single image, and calls `media_publish`.
-
-Keep **Download Carousel** for lossless local PNGs regardless of Instagram.
 
 ## Layouts
 

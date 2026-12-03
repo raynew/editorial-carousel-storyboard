@@ -12,6 +12,7 @@ The editor is the same one as on GitHub Pages. In Nextcloud it gets three more b
 | --- | --- |
 | **Carousels** | Lists your saved carousels, newest first, each with its review links. Open a carousel, or copy, view, add and remove its links |
 | **Save** | Saves to `/Carousels/<name>.carousel.json`. The first save asks for a name. Ctrl/⌘+S also saves |
+| **Export** | **Save slides to Nextcloud**: saves, then puts every slide as a 2160 × 2700 PNG in `/Carousels/<name>/` (`slide-01.png` …). Exporting again replaces them and moves slides beyond the current count to the trash. Also **Download slides** (PNGs to this computer), **Download project file** and **Import a project file** |
 | **Get review link** | Saves, then gives the carousel's general review link, `https://<your cloud>/apps/carousel_editor/s/<token>`. Anyone with it sees the deck in review mode |
 | **?** | Help: every usage tip, including these |
 
@@ -28,7 +29,7 @@ A review link is an ordinary Nextcloud public link share of the project file, re
 - Expiry dates set on the share in Files work as usual.
 - **Password-protected links aren't supported yet.** A review link for a share with a password shows a message asking for one without. If your server requires passwords on public links, Get review link reports Nextcloud's error.
 
-Project files are plain JSON, the same format as **Save Project** on GitHub Pages, so you can move carousels between the two.
+Project files are plain JSON, the same format as **Save file** on GitHub Pages (Export ▸ Download project file / Import a project file here), so you can move carousels between the two.
 
 ## How it works
 
