@@ -21,10 +21,13 @@
         <div id="nextcloud-bar" class="hidden flex-wrap items-center justify-end gap-2">
           <span id="nextcloud-file" class="max-w-[16rem] truncate text-xs font-bold text-[#d9e3de]" aria-live="polite">Not saved yet</span>
           <button type="button" id="nextcloud-open" class="action-button bg-[#1e8885] text-white hover:bg-[#176e6b]" title="Your saved carousels and their review links">Carousels</button>
-          <button type="button" id="nextcloud-save" class="action-button bg-[#c89834] text-[#10191d] hover:bg-[#b38629]" title="Save this carousel to your Carousels folder">Save</button>
+          <button type="button" id="nextcloud-save" class="action-button border-2 border-[#fffaf0]/70 bg-transparent text-[#fffaf0] hover:bg-[#fffaf0]/10" title="Save this carousel to your Carousels folder">Save</button>
           <button type="button" id="nextcloud-share" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]" title="Save, then get a link that shows the deck read-only">Get review link</button>
           <details id="export-menu" class="export-menu">
-            <summary class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]">Export ▾</summary>
+            <summary class="action-button final-action" title="The last step: save the finished slides as PNGs">
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+              Export slides <span aria-hidden="true" class="final-action-caret">▾</span>
+            </summary>
             <div id="export-menu-panel" class="export-menu-panel">
               <button type="button" id="export-to-nextcloud" class="export-menu-item"><strong>Save slides to Nextcloud</strong><small>PNGs in a folder next to the carousel, replacing the last export</small></button>
             </div>
@@ -37,7 +40,7 @@
             <input type="file" id="import-project" accept=".json" class="hidden">
           </label>
           <button type="button" id="export-project" class="action-button bg-[#c89834] text-[#10191d] hover:bg-[#b38629]" title="Download the whole carousel, photos included, as a project file"><span class="file-action-label">💾 Save file</span></button>
-          <button type="button" id="download-carousel" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]" title="Download every slide as a 2160 × 2700 PNG"><span class="file-action-label">⬇ Download slides</span></button>
+          <button type="button" id="download-carousel" class="action-button final-action" title="The last step: download every slide as a 2160 × 2700 PNG"><span class="file-action-label">⬇ Download slides</span></button>
         </div>
         <p class="hidden sm:block text-[#c89834] text-xs uppercase tracking-[0.18em] font-extrabold">Instagram portrait 4 : 5</p>
         <button type="button" id="open-help" class="help-button" aria-label="Help: how to use the editor" title="Help (?)">?</button>
@@ -427,7 +430,7 @@
         <ul id="help-files-nextcloud" hidden>
           <li><strong>Export ▸ Save slides to Nextcloud</strong> saves the carousel, then puts every slide as a 2160 × 2700 PNG in a folder named after it, next to it in your Carousels folder. Exporting again replaces them, so there's nothing to tidy up.</li>
           <li><strong>Export ▸ Download slides</strong> saves the PNGs to this computer instead, named after the carousel.</li>
-          <li><strong>Export ▸ Download project file</strong> and <strong>Import a project file</strong> move a carousel to or from this computer, e.g. to or from the GitHub Pages editor. An imported carousel is new: Save asks for its name.</li>
+          <li><strong>Export ▸ Download project file</strong> and <strong>Import a project file</strong> move a carousel to or from this computer, e.g. to or from the editor opened locally. An imported carousel is new: Save asks for its name.</li>
         </ul>
         <ul>
           <li><strong>Download Selected Slide</strong>, above the preview, saves just the open slide.</li>

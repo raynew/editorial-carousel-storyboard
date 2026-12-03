@@ -541,3 +541,21 @@ body.is-reviewing > :not(#review-mode) { display: none !important; }
 }
 .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
 .toast.is-error { background: #9d382f; }
+
+/* FINAL STEP: Export (Nextcloud) and Download slides (local) are the last thing you do, so they stand out */
+.action-button.final-action {
+  margin-left: 0.35rem;
+  padding: 0.8rem 1.25rem;
+  border: 2px solid #f1d38a;
+  background: linear-gradient(180deg, #e0b14a, var(--gold));
+  color: #10191d;
+  font-size: 0.86rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow: 0 0 0 4px rgba(200, 152, 52, 0.28), 0 8px 22px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
+.action-button.final-action:hover { background: linear-gradient(180deg, #ebbd55, #d4a13a); box-shadow: 0 0 0 6px rgba(200, 152, 52, 0.36), 0 10px 26px rgba(0, 0, 0, 0.34); }
+.export-menu[open] > .final-action { box-shadow: 0 0 0 4px rgba(255, 250, 240, 0.5), 0 8px 22px rgba(0, 0, 0, 0.3); }
+.final-action-caret { font-size: 0.75em; }

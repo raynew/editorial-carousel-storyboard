@@ -1958,7 +1958,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 // NEXTCLOUD APP. When the Nextcloud app serves this page, <html> carries its settings as data- attributes:
-// data-host="nextcloud" for the editor, or "nextcloud-review" for a review link. On GitHub Pages there are none
+// data-host="nextcloud" for the editor, or "nextcloud-review" for a review link. Opened as a plain file there are none
 // and none of this runs.
 const host = document.documentElement.dataset;
 const nextcloud = host.host === "nextcloud" ? {
@@ -2404,7 +2404,7 @@ if (nextcloud) {
   [
     ["download-carousel", "Download slides", "PNGs to this computer"],
     ["export-project", "Download project file", "The carousel, photos included, as one file"],
-    ["import-project-button", "Import a project file…", "From this computer, e.g. one saved on the GitHub Pages editor"]
+    ["import-project-button", "Import a project file…", "From this computer, e.g. one saved by the editor opened locally"]
   ].forEach(([id, label, detail]) => {
     const item = document.getElementById(id);
     item.className = "export-menu-item";
@@ -2452,7 +2452,7 @@ window.addEventListener("DOMContentLoaded", () => {
 });
 
 
-// Version label: the deploy workflow fills in the version and build; opened locally it reads "dev"
+// Version label: the Nextcloud app fills in the version; opened locally it reads "dev"
 (() => {
   const label = document.getElementById("app-version");
   if (label.textContent.startsWith("__")) label.textContent = "dev";

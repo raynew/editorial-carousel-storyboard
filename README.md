@@ -2,13 +2,11 @@
 
 A browser app for designing Instagram portrait carousels (4:5), with PNG export and JSON project backups.
 
-**Live site:** [carousel.kingkind.co.uk](https://carousel.kingkind.co.uk)
-
 ## Run it locally
 
 Open [`carousel-editor/carousel.html`](carousel-editor/carousel.html) in a modern browser. There's no server, and the page loads nothing from other sites: the fonts and styles are in the repository, so it works offline.
 
-The editor also runs as a Nextcloud app, which saves carousels to Nextcloud Files and makes review links: see [nextcloud/README.md](nextcloud/README.md).
+The editor is published as a Nextcloud app, which saves carousels to Nextcloud Files and makes review links: see [nextcloud/README.md](nextcloud/README.md).
 
 To share a finished deck for feedback, use review mode: a read-only, swipeable view. Open it with the **Review mode** button, or link to `carousel.html?project=<url of a saved project>`. See the [editor README](carousel-editor/README.md#review-mode).
 
@@ -26,8 +24,7 @@ To share a finished deck for feedback, use review mode: a read-only, swipeable v
 | `scripts/build-nextcloud-app.sh` | Builds the Nextcloud app into `dist/` (`npm run build:nextcloud`) |
 | `carousel-editor/README.md` | Editor documentation: slide data, functions, and behaviour |
 | `index.html`, `carousel-editor/index.html` | Redirects to the editor |
-| `CNAME` | Custom domain for GitHub Pages |
-| `.github/workflows/pages.yml` | Checks `tailwind.css` is up to date, then deploys the site to GitHub Pages on push to `main` |
+| `.github/workflows/ci.yml` | On every push and pull request: checks `tailwind.css` is up to date and checks the Nextcloud app's PHP with phpstan |
 
 ## Changing Tailwind classes
 

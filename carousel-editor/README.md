@@ -6,7 +6,7 @@ Edit copy and layout on the left, preview the live 4:5 card on the right, reorde
 
 ## Run it
 
-- **Live site (GitHub Pages):** [https://raynew.github.io/editorial-carousel-storyboard/](https://raynew.github.io/editorial-carousel-storyboard/)
+- **Nextcloud:** the editor is published as a Nextcloud app (see [nextcloud/README.md](../nextcloud/README.md)), which adds saving to Files and review links.
 - **Local:** open `carousel.html` in a modern browser (Chrome, Edge, or Firefox). After changing Tailwind classes, rebuild `tailwind.css` (see the [main README](../README.md#changing-tailwind-classes)).
 
 Photos stay in memory as data URLs. Saving the project writes them into the JSON file so the backup is self-contained.
@@ -190,7 +190,7 @@ These are not named functions; they are listeners on buttons and inputs.
 | **Add slide** | Appends a blank beat and selects it |
 | **Duplicate** | Inserts a copy after the current slide; appends ` (copy)` to the headline if there is one |
 | **Delete** | Removes the current slide; refuses to delete the last remaining slide |
-| **Download slides** (header) | Renders each slide to a 2160×2700 PNG (`<carousel>-slide-01.png`, …, `carousel-slide-01.png` on GitHub Pages) and downloads them one by one. In Nextcloud: Export ▸ Download slides |
+| **Download slides** (header) | Renders each slide to a 2160×2700 PNG (`<carousel>-slide-01.png`, …, or `carousel-slide-01.png` when opened locally) and downloads them one by one. In Nextcloud: Export ▸ Download slides |
 | **Save slides to Nextcloud** (Nextcloud, Export menu) | Saves, then writes the PNGs to `/Carousels/<name>/slide-01.png` …, replacing the last export and moving slides beyond the current count to the trash |
 
 ### `drawSlideOnCanvas(ctx, slide, targetW, targetH)`
@@ -236,7 +236,7 @@ Export recreates layout (photo-first, text-first, stacked), photo frame, overlay
 
 ## Notes
 
-- The small label in the bottom-right corner is the version: `v` plus the number of commits on `main`. The Pages workflow stamps it in when it deploys (hover for the commit and date). Opened locally, it reads `dev`.
+- The small label in the bottom-right corner is the version. In the Nextcloud app it is the app version from `appinfo/info.xml`. Opened locally, it reads `dev`.
 
 - Export size is 2160×2700 (4:5 at a high Instagram-friendly resolution).
 - Browsers may prompt once per PNG; allow multiple downloads if asked.

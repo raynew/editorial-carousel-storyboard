@@ -1,0 +1,51 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # carousel-editor/tailwind.css is built from the class names in the editor and committed. Rebuild it and fail
+  # if it differs, so a class added without running "npm run build:css" can't ship unstyled.
+  check-css:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Tailwind
+        run: npm ci
+      - name: Rebuild CSS and compare
+        run: |
+          npm run build:css
+          git diff --exit-code -- carousel-editor/tailwind.css || {
+            echo "::error file=carousel-editor/tailwind.css::tailwind.css is out of date. Run 'npm run build:css' and commit the result."
+            exit 1
+          }
+
+  # Checks the Nextcloud app's PHP against Nextcloud's public API (nextcloud/ocp)
+  phpstan:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: nextcloud
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer
+      - name: Install
+        run: composer install --no-interaction --no-progress
+      - name: phpstan
+        run: vendor/bin/phpstan --no-progress
