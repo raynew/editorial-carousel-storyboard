@@ -1937,11 +1937,11 @@ async function listProjects() {
     .sort((a, b) => b.modified - a.modified);
 }
 
-async function ocs(method, params) {
-  const url = new URL(nextcloud.shares, location.href);
+async function ocs(method, params, suffix = "") {
+  const url = new URL(nextcloud.shares + suffix, location.href);
   url.searchParams.set("format", "json");
   let body;
-  if (method === "GET") Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
+  if (method === "GET" || method === "DELETE") Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
   else body = new URLSearchParams(params);
   const response = await fetch(url, {
     method, body, credentials: "same-origin",
@@ -1955,7 +1955,8 @@ async function ocs(method, params) {
 
 // One dialog for all three jobs. Resolves with the value of the button pressed, or "" for Esc.
 const ncDialog = document.getElementById("nextcloud-dialog");
-function askDialog({ title, body = [], actions }) {
+function askDialog({ title, body = [], actions, wide = false }) {
+  ncDialog.classList.toggle("nc-dialog-wide", wide);
   document.getElementById("nextcloud-dialog-title").textContent = title;
   document.getElementById("nextcloud-dialog-body").replaceChildren(...body);
   document.getElementById("nextcloud-dialog-actions").replaceChildren(...actions.map(({ label, value, primary }) => {
@@ -2030,31 +2031,40 @@ async function saveToNextcloud({ askName = false } = {}) {
   return true;
 }
 
-async function openFromNextcloud() {
-  setMessage("Looking in your Carousels folder…");
-  const files = await listProjects();
-  setMessage("");
-  const list = document.createElement("ul");
-  list.className = "nc-file-list";
-  files.forEach((file) => {
-    const item = document.createElement("li");
-    const button = document.createElement("button");
-    button.value = file.name;
-    const name = document.createElement("span");
-    name.textContent = projectName(file.name);
-    const when = document.createElement("small");
-    when.textContent = file.modified.getTime() ? file.modified.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
-    button.append(name, when);
-    item.appendChild(button);
-    list.appendChild(item);
+function el(tag, className = "", text = "") {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text) element.textContent = text;
+  return element;
+}
+
+function formatDate(date, withTime = false) {
+  if (!date || isNaN(date)) return "";
+  return withTime ? date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : date.toLocaleDateString(undefined, { dateStyle: "medium" });
+}
+
+function reviewLinkFor(share) {
+  return nextcloud.reviewUrl.replace("__TOKEN__", encodeURIComponent(share.token));
+}
+
+// A Copy button for a link. Falls back to selecting the text when the browser won't allow the clipboard.
+function copyButton(link, input = null) {
+  const copy = el("button", "action-button bg-[#1e8885] text-white hover:bg-[#176e6b]", "Copy");
+  copy.type = "button";
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      copy.textContent = "Copied";
+    } catch {
+      if (input) input.select();
+      copy.textContent = "Press ⌘C / Ctrl+C";
+    }
+    setTimeout(() => { copy.textContent = "Copy"; }, 2500);
   });
-  const choice = await askDialog({
-    title: "Open a carousel",
-    body: files.length ? [list] : [paragraph(`There are no carousels in your ${nextcloud.folder} folder yet. Save one to see it here.`)],
-    actions: [{ label: "Cancel", value: "" }]
-  });
-  if (!choice) return;
-  const path = `${nextcloud.folder}/${choice}`;
+  return copy;
+}
+
+async function loadFromNextcloud(path) {
   setMessage(`Opening "${projectName(path)}"…`);
   const response = await dav("GET", path);
   if (!response.ok) throw new Error(`Couldn't open the carousel (${response.status}).`);
@@ -2071,13 +2081,158 @@ async function openFromNextcloud() {
   recheckAiFlags(opened);
 }
 
+// Review links are Nextcloud public link shares on the project files. Returns them by file name, newest first.
+async function listReviewLinks() {
+  const shares = await ocs("GET", { path: nextcloud.folder, subfiles: "true", reshares: "false" });
+  const byFile = new Map();
+  shares
+    .filter((share) => share.share_type === 3 && share.item_type === "file")
+    .forEach((share) => {
+      const name = String(share.path || share.file_target || "").split("/").pop();
+      if (!byFile.has(name)) byFile.set(name, []);
+      byFile.get(name).push(share);
+    });
+  byFile.forEach((list) => list.sort((a, b) => b.stime - a.stime));
+  return byFile;
+}
+
+// CAROUSELS: every saved carousel, with its review links. Open one, or copy, add and remove its links.
+async function openLibrary() {
+  setMessage("Looking in your Carousels folder…");
+  const files = await listProjects();
+  const links = files.length ? await listReviewLinks() : new Map();
+  setMessage("");
+  const body = el("div", "nc-library-wrap");
+  renderLibrary(body, files, links);
+  const choice = await askDialog({ title: "Your carousels", body: [body], actions: [{ label: "Close", value: "" }], wide: true });
+  if (choice.startsWith("open:")) await loadFromNextcloud(`${nextcloud.folder}/${choice.slice(5)}`);
+}
+
+function renderLibrary(container, files, links, notice = "") {
+  const refresh = async (message = "") => renderLibrary(container, files, await listReviewLinks(), message);
+  // Runs a change, then redraws the list; failures show at the top of the dialog
+  const run = (button, action) => async () => {
+    button.disabled = true;
+    try {
+      await action();
+    } catch (err) {
+      console.error(err);
+      renderLibrary(container, files, links, "Error: " + err.message);
+    }
+  };
+
+  const parts = [];
+  if (notice) parts.push(el("p", notice.startsWith("Error") ? "nc-notice is-error" : "nc-notice", notice));
+  if (!files.length) {
+    parts.push(paragraph(`There are no carousels in your ${nextcloud.folder} folder yet. Save one to see it here.`));
+    container.replaceChildren(...parts);
+    return;
+  }
+
+  const list = el("ul", "nc-library");
+  files.forEach((file) => {
+    const path = `${nextcloud.folder}/${file.name}`;
+    const item = el("li", "nc-carousel");
+
+    const head = el("div", "nc-carousel-head");
+    const title = el("div", "nc-carousel-title");
+    title.append(el("strong", "", projectName(file.name)));
+    if (path === nextcloud.file) title.append(el("span", "nc-badge", "Open now"));
+    title.append(el("small", "", "Saved " + formatDate(file.modified, true)));
+    const open = el("button", "action-button bg-[#0c3150] text-white hover:bg-[#08243a]", "Open");
+    open.value = "open:" + file.name;
+    head.append(title, open);
+
+    const linkList = el("ul", "nc-links");
+    const shares = links.get(file.name) || [];
+    if (!shares.length) linkList.append(el("li", "nc-links-empty", "No review links yet"));
+    shares.forEach((share) => {
+      const row = el("li", "nc-link");
+      const info = el("div", "nc-link-info");
+      info.append(el("span", "nc-link-label", share.label || "Review link"));
+      const meta = ["Created " + formatDate(new Date(share.stime * 1000))];
+      if (share.expiration) {
+        const expires = new Date(share.expiration.replace(" ", "T"));
+        meta.push((expires < new Date() ? "Expired " : "Expires ") + formatDate(expires));
+      }
+      if (share.password) meta.push("Has a password, so the review page won't open it");
+      info.append(el("small", "", meta.join(" · ")));
+
+      const link = reviewLinkFor(share);
+      const buttons = el("div", "nc-link-buttons");
+      const view = el("a", "action-button border border-[#0c3150]/30 text-[#0c3150] bg-white hover:bg-[#f7f0df]", "View");
+      view.href = link;
+      view.target = "_blank";
+      view.rel = "noopener";
+      const remove = el("button", "action-button border border-[#b65045] text-[#9d382f] bg-transparent hover:bg-[#f8dfd8]", "Remove");
+      remove.type = "button";
+      remove.addEventListener("click", () => {
+        // Ask in place, so a stray click can't remove a link someone is using
+        const confirm = el("div", "nc-link-buttons");
+        const yes = el("button", "action-button bg-[#9d382f] text-white hover:bg-[#b65045]", "Remove link");
+        yes.type = "button";
+        const no = el("button", "action-button border border-[#0c3150]/30 text-[#0c3150] bg-white hover:bg-[#f7f0df]", "Keep");
+        no.type = "button";
+        no.addEventListener("click", () => confirm.replaceWith(buttons));
+        yes.addEventListener("click", run(yes, async () => {
+          await ocs("DELETE", {}, "/" + encodeURIComponent(share.id));
+          await refresh(`Removed the link${share.label ? ` "${share.label}"` : ""}. It no longer works.`);
+        }));
+        confirm.append(el("small", "nc-confirm-text", "Anyone using it will lose access."), no, yes);
+        buttons.replaceWith(confirm);
+      });
+      buttons.append(copyButton(link), view, remove);
+      row.append(info, buttons);
+      linkList.append(row);
+    });
+
+    const add = el("button", "nc-add-link", "+ New review link");
+    add.type = "button";
+    add.addEventListener("click", () => {
+      const form = el("div", "nc-new-link");
+      const labelInput = el("input", "field-control");
+      labelInput.placeholder = "Label, e.g. For Jane";
+      labelInput.maxLength = 120;
+      labelInput.setAttribute("aria-label", "Label for the link");
+      const dateLabel = el("label", "nc-date-label", "Expires");
+      const dateInput = el("input", "field-control");
+      dateInput.type = "date";
+      dateInput.min = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+      dateInput.setAttribute("aria-label", "Expiry date (optional)");
+      dateLabel.append(dateInput);
+      const create = el("button", "action-button bg-[#1e8885] text-white hover:bg-[#176e6b]", "Create link");
+      create.type = "button";
+      const cancel = el("button", "action-button border border-[#0c3150]/30 text-[#0c3150] bg-white hover:bg-[#f7f0df]", "Cancel");
+      cancel.type = "button";
+      cancel.addEventListener("click", () => form.replaceWith(add));
+      create.addEventListener("click", run(create, async () => {
+        const params = { path, shareType: "3", permissions: "1", label: labelInput.value.trim() };
+        if (dateInput.value) params.expireDate = dateInput.value;
+        await ocs("POST", params);
+        await refresh("Created a new review link. Copy it to send it.");
+      }));
+      // Enter in the label makes the link instead of closing the dialog
+      labelInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); create.click(); } });
+      form.append(labelInput, dateLabel, cancel, create);
+      add.replaceWith(form);
+      labelInput.focus();
+    });
+
+    item.append(head, linkList, add);
+    list.append(item);
+  });
+  parts.push(list);
+  container.replaceChildren(...parts);
+}
+
 // Saves, then finds or makes a read-only public link to the file and shows the review link for it
 async function getReviewLink() {
   if (!(await saveToNextcloud())) return;
   setMessage("Getting the review link…");
   const shares = await ocs("GET", { path: nextcloud.file, reshares: "false" });
   const now = new Date();
-  let share = shares.find((s) => s.share_type === 3 && !s.password && !(s.expiration && new Date(s.expiration) < now));
+  // The general link: no label, so it isn't one made for a particular person; no password; not expired
+  let share = shares.find((s) => s.share_type === 3 && !s.label && !s.password && !(s.expiration && new Date(s.expiration.replace(" ", "T")) < now));
   if (!share) share = await ocs("POST", { path: nextcloud.file, shareType: "3", permissions: "1" });
   const link = nextcloud.reviewUrl.replace("__TOKEN__", encodeURIComponent(share.token));
   setMessage("");
@@ -2089,26 +2244,14 @@ async function getReviewLink() {
   input.readOnly = true;
   input.value = link;
   input.setAttribute("aria-label", "Review link");
-  const copy = document.createElement("button");
-  copy.type = "button";
-  copy.className = "action-button bg-[#1e8885] text-white hover:bg-[#176e6b]";
-  copy.textContent = "Copy";
-  copy.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      copy.textContent = "Copied";
-    } catch {
-      input.select();
-      copy.textContent = "Press ⌘C / Ctrl+C";
-    }
-  });
+  const copy = copyButton(link, input);
   row.append(input, copy);
   const choice = await askDialog({
     title: "Review link",
     body: [
       paragraph("Anyone with this link can see the carousel, read-only, without signing in. It always shows the last saved version."),
       row,
-      paragraph("To stop sharing, remove the public link from the file's sharing settings in Nextcloud Files.")
+      paragraph("To make links for particular people, with a label or expiry date, or to remove links, use Carousels.")
     ],
     actions: [{ label: "Done", value: "done", primary: true }, { label: "Open it", value: "open" }]
   });
@@ -2130,7 +2273,7 @@ function nextcloudAction(action) {
 if (nextcloud) {
   const bar = document.getElementById("nextcloud-bar");
   bar.classList.replace("hidden", "flex");
-  document.getElementById("nextcloud-open").addEventListener("click", nextcloudAction(openFromNextcloud));
+  document.getElementById("nextcloud-open").addEventListener("click", nextcloudAction(openLibrary));
   document.getElementById("nextcloud-save").addEventListener("click", nextcloudAction(() => saveToNextcloud()));
   document.getElementById("nextcloud-share").addEventListener("click", nextcloudAction(getReviewLink));
   // Ctrl/⌘+S saves to Nextcloud instead of the browser's "save page"
