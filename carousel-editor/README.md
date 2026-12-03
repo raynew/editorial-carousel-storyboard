@@ -27,7 +27,9 @@ Each item in the `slides` array is one card:
 | `cta` | Call to action |
 | `imageUrl` / `imageUrl2` | Photo 1 and (stacked layout) photo 2 as data URLs |
 | `imageFit` | `cover` (crop) or `contain` (letterbox) |
-| `focal` / `focal2` | Crop anchor: `center`, `top`, `bottom` |
+| `focal` / `focal2` | Crop anchor: `center`, `top`, `bottom`, or `custom` when dragged |
+| `photoPosition` / `photoPosition2` | Where the photo sits, `{x, y}` in percent, as CSS `background-position` |
+| `photoZoom` / `photoZoom2` | Zoom, 1 (the fit) to 4. Missing means 1 |
 | `layout` | `photo-first`, `text-first`, `stacked`, or `text-only` |
 | `wallpaper` | Textured background on a `text-only` slide: `paper` (default), `watercolour`, `riso`, `marble`, `terrazzo`, `kraft`, `midnight`, `chalk` |
 | `backdrop` | Overlay: `none`, `dark`, `teal` |
@@ -145,9 +147,17 @@ A flagged photo gets an amber **AI** badge on its thumb, a warning under its upl
 
 It only reads what the metadata says. Social platforms, messaging apps and screenshots often strip metadata, so a photo with no warning may still be AI-generated, and a real photo whose description mentions one of these tools will be flagged.
 
-### Folder upload
+### Adding photos
 
-**Upload photo folder** loads every image in the chosen folder, including subfolders, as one slide per photo in file name order. Empty slides fill first, then new slides are added. The per-slide upload inputs remain for swapping one photo and for Photo 2 in stacked layout.
+- **Photo as new slide** adds a slide after the open one for each photo picked, in file name order. It takes the open slide's font, frame, border and fit, and its layout if that's photo-first or text-first.
+- **Replace photo** (**Add photo** on a slide without one) swaps the open slide's photo and resets its zoom and any dragged position. **Replace photo 2** does the same for the bottom photo of a stacked slide.
+- **Upload photo folder** loads every image in the chosen folder, including subfolders, as one slide per photo in file name order. Empty slides fill first, then new slides are added.
+
+### Zoom and crop
+
+Drag the photo in the preview to move it; it follows the pointer exactly. Pinch (trackpad or touch), Ctrl/⌘ + scroll, or the **Zoom** slider zoom from 100% to 400%, keeping the point under the pointer still. Double-click the photo or press **Reset** to go back to 100%.
+
+At 100% the photo is sized by the fit (`cover` or `contain`). Zoomed, `photoBackgroundSize` sets the preview's `background-size` to the zoom times the fitted size; it needs the photo's proportions, which `getImageAspect` loads once per photo. `drawNativeImage` sizes and places the photo the same way for the PNG, so downloads match the preview.
 
 ### `updateInterface()`
 
@@ -165,12 +175,13 @@ Reads an uploaded image with `FileReader` and returns a Promise of a data URL. P
 
 Loads an image for canvas export. Resolves `null` if `src` is empty. Sets `crossOrigin` so canvas export can stay un-tainted when the source allows it.
 
-### `drawNativeImage(ctx, img, x, y, w, h, fit, focal)`
+### `drawNativeImage(ctx, img, x, y, w, h, fit, position, zoom)`
 
-Draws a photo into a clipped rectangle on the export canvas.
+Draws a photo into a clipped rectangle on the export canvas, sized and placed as the preview's CSS background.
 
-- **contain**: scale to fit, centre, fill leftover with paper colour `#fffaf0`.
-- **cover**: scale to fill; `focal` (`top` / `bottom` / `center`) chooses the crop when the image is taller than the box.
+- **contain**: scale to fit, fill leftover with paper colour `#fffaf0`.
+- **cover**: scale to fill.
+- Then the size is multiplied by `zoom`, and `position` (`{x, y}` in percent) places it as `background-position` does.
 
 ### `measureSlideText(slide, targetW)` / `drawTextLines(ctx, lines)`
 

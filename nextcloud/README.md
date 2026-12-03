@@ -1,6 +1,6 @@
 # Carousel Editor for Nextcloud
 
-The carousel editor as a Nextcloud app (`carousel_editor`). It adds **Carousels** to the Nextcloud app menu, saves carousels as files in each user's Files, and makes review links that show a finished deck read-only to anyone, without signing in.
+The carousel editor as a Nextcloud app (`carousel_editor`). It adds **Carousels** to the Nextcloud app menu, saves carousels as files in each user's Files, and makes links that show a finished deck read-only to anyone without signing in, or let a named person edit it.
 
 Built for Nextcloud 35 (PHP 8.3 or later).
 
@@ -10,7 +10,7 @@ The editor is the same one as in `carousel-editor/`. In Nextcloud it gets more b
 
 | Button | What it does |
 | --- | --- |
-| **Carousels** | Lists your saved carousels, newest first, each with its review links. Open a carousel, or copy, view, add and remove its links |
+| **Carousels** | Lists your saved carousels, newest first, each with its links. Open a carousel, or copy, view, add and remove its links |
 | **Save** | Saves to `/Carousels/<name>.carousel.json`. The first save asks for a name. Ctrl/⌘+S also saves |
 | **Export slides** | The final step, so it is the boldest button. **Save slides to Nextcloud**: saves, then puts every slide as a 2160 × 2700 PNG in `/Carousels/<name>/` (`slide-01.png` …). Exporting again replaces them and moves slides beyond the current count to the trash. Also **Download slides** (PNGs to this computer), **Download project file** and **Import a project file** |
 | **Get review link** | Saves, then gives the carousel's general review link, `https://<your cloud>/apps/carousel_editor/s/<token>`. Anyone with it sees the deck in review mode |
@@ -18,7 +18,7 @@ The editor is the same one as in `carousel-editor/`. In Nextcloud it gets more b
 
 ### Review links
 
-Each carousel can have several review links, for example one per client. In **Carousels**, **+ New review link** makes one with an optional label ("For Jane") and expiry date. Each link shows its label, when it was made and when it expires, with **Copy**, **View** and **Remove**. Remove asks first, then stops the link working straight away.
+Each carousel can have several links, for example one per client. In **Carousels**, **+ New link** makes one: **Can view** (a review link) or **Can edit**, with a label ("For Jane") and an optional expiry date. Each link shows its label, whether it can edit, when it was made and when it expires, with **Copy**, **View** and **Remove**. Remove asks first, then stops the link working straight away.
 
 **Get review link** always gives the carousel's general link: the one without a label. It never hands out a link made for a particular person. If there isn't a general link, it makes one.
 
@@ -29,6 +29,16 @@ A review link is an ordinary Nextcloud public link share of the project file, re
 - Expiry dates set on the share in Files work as usual.
 - **Password-protected links aren't supported yet.** A review link for a share with a password shows a message asking for one without. If your server requires passwords on public links, Get review link reports Nextcloud's error.
 
+### Edit links
+
+A **Can edit** link opens the editor instead of review mode, for anyone with the link, without signing in. It needs a name: the label, shown to the guest as "editing as Jane".
+
+- The guest's **Save** writes straight into your carousel file, so you see their changes in Carousels, and every link to it shows the latest version. Nextcloud keeps the earlier versions (Files ▸ the file ▸ Versions).
+- A guest can also use review mode and download the slides as PNGs or the project file. They can't see your other carousels, make links or save to your Files anywhere else.
+- Saves are checked against the version each editor opened. If you and a guest (or two guests) edit at once, whoever saves second is told it changed and chooses to load the other version or save over it. This applies to your own Save too.
+- An edit link is a public link share with edit permission. If an admin turns off "Allow public uploads" in Sharing settings, Nextcloud won't make one, and Carousels says so.
+- Anyone who has the link can edit, so send it only to the person it's for, and remove it when they're done.
+
 Project files are plain JSON, the same format as **Save file** in the editor opened locally (Export ▸ Download project file / Import a project file here), so you can move carousels between the two.
 
 ## How it works
@@ -37,7 +47,7 @@ Project files are plain JSON, the same format as **Save file** in the editor ope
 | --- | --- |
 | `appinfo/info.xml` | App id, version, supported Nextcloud versions, menu entry |
 | `lib/Controller/PageController.php` | `/apps/carousel_editor/` (Nextcloud's page with the editor in a frame) and `/apps/carousel_editor/editor` (the editor) |
-| `lib/Controller/ReviewController.php` | Review links: `/s/{token}` (the page) and `/s/{token}/project` (the project file). Public, with brute-force protection and a rate limit |
+| `lib/Controller/ReviewController.php` | Review and edit links: `/s/{token}` (review mode, or the editor for an edit link), `/s/{token}/project` (GET the project file; PUT saves it, edit links only, with an `If-Match` version check). Public, with brute-force protection and a rate limit |
 | `lib/Service/EditorPage.php` | Serves `editor/carousel.html` with the Nextcloud settings added |
 | `templates/` | The frame, and the page for links that aren't available |
 

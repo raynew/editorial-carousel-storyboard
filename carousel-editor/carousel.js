@@ -503,6 +503,104 @@ function setPhotoPosition(slide, position, second = false) {
   return normalized;
 }
 
+// ZOOM: 1 shows the photo at its fit (filling or fitting the area); up to 4 times that. The position then picks
+// which part shows, as before.
+const MAX_ZOOM = 4;
+function getPhotoZoom(slide, second = false) {
+  const zoom = Number(second ? slide.photoZoom2 : slide.photoZoom);
+  return Number.isFinite(zoom) ? Math.max(1, Math.min(MAX_ZOOM, zoom)) : 1;
+}
+
+function setPhotoZoom(slide, zoom, second = false) {
+  const normalized = Math.round(Math.max(1, Math.min(MAX_ZOOM, zoom)) * 100) / 100;
+  if (second) slide.photoZoom2 = normalized;
+  else slide.photoZoom = normalized;
+  return normalized;
+}
+
+// A photo's width / height, needed to size it when zoomed. Loads in the background the first time, then repaints.
+const imageAspects = new Map();
+function getImageAspect(url) {
+  if (!url) return null;
+  if (imageAspects.has(url)) return imageAspects.get(url);
+  imageAspects.set(url, null);
+  const img = new Image();
+  img.onload = () => {
+    imageAspects.set(url, img.naturalWidth / img.naturalHeight);
+    paintCard(slides[activeIndex]);
+    renderRail();
+    if (review.active) renderReview();
+  };
+  img.src = url;
+  return null;
+}
+
+// Whether the photo, at zoom 1, fills the area's height (and overflows its width) rather than its width
+function photoFillsHeight(slide, aspect, boxAspect) {
+  const wider = aspect > boxAspect;
+  return slide.imageFit === "contain" ? !wider : wider;
+}
+
+// The CSS background-size for a zoomed photo; "" leaves the fit's own cover / contain
+function photoBackgroundSize(slide, second, boxAspect) {
+  const zoom = getPhotoZoom(slide, second);
+  const aspect = getImageAspect(second ? slide.imageUrl2 : slide.imageUrl);
+  if (zoom === 1 || !aspect) return "";
+  return photoFillsHeight(slide, aspect, boxAspect) ? `auto ${zoom * 100}%` : `${zoom * 100}% auto`;
+}
+
+// The photo's size on screen, in pixels, for dragging and zooming
+function photoGeometry(element, slide, second) {
+  const box = element.getBoundingClientRect();
+  const aspect = getImageAspect(second ? slide.imageUrl2 : slide.imageUrl);
+  if (!aspect || !box.width || !box.height) return null;
+  const zoom = getPhotoZoom(slide, second);
+  const fillHeight = photoFillsHeight(slide, aspect, box.width / box.height);
+  const baseW = fillHeight ? box.height * aspect : box.width;
+  const baseH = fillHeight ? box.height : box.width / aspect;
+  return { box, baseW, baseH, w: baseW * zoom, h: baseH * zoom };
+}
+
+// Zooms keeping the point under (clientX, clientY), or the middle, where it is
+function zoomPhoto(element, second, zoom, clientX, clientY) {
+  const slide = slides[activeIndex];
+  const before = photoGeometry(element, slide, second);
+  const newZoom = setPhotoZoom(slide, zoom, second);
+  if (before) {
+    const position = getPhotoPosition(slide, second);
+    const axis = (box, oldSize, newSize, percent, at) => {
+      const offset = (box - oldSize) * percent / 100;
+      const newOffset = at - (at - offset) / oldSize * newSize;
+      return Math.abs(box - newSize) < 0.5 ? percent : newOffset / (box - newSize) * 100;
+    };
+    const x = clientX === undefined ? before.box.width / 2 : clientX - before.box.left;
+    const y = clientY === undefined ? before.box.height / 2 : clientY - before.box.top;
+    setPhotoPosition(slide, {
+      x: axis(before.box.width, before.w, before.baseW * newZoom, position.x, x),
+      y: axis(before.box.height, before.h, before.baseH * newZoom, position.y, y)
+    }, second);
+  }
+  paintCard(slide);
+  syncPhotoFields(slide);
+}
+
+// The focal point and zoom controls follow the photo after a drag or zoom in the preview
+function syncPhotoFields(slide) {
+  fields.focal.value = getFocalPreset(getPhotoPosition(slide));
+  fields.focal2.value = getFocalPreset(getPhotoPosition(slide, true));
+  [["", false], ["-2", true]].forEach(([suffix, second]) => {
+    const percent = Math.round(getPhotoZoom(slide, second) * 100);
+    document.getElementById("photo-zoom" + suffix).value = percent;
+    document.getElementById("photo-zoom-value" + suffix).textContent = percent + "%";
+  });
+}
+
+let railTimer = null;
+function renderRailSoon() {
+  clearTimeout(railTimer);
+  railTimer = setTimeout(renderRail, 250);
+}
+
 function normalizeNumbers() {
   slides.forEach((slide, index) => {
     if (slide.number === undefined || /^\d{1,2}\s*\/\s*\d{1,2}$/.test(slide.number)) {
@@ -534,6 +632,11 @@ function updatePhotoControls(slide) {
   document.getElementById("upload-2-container").style.display = isStacked ? "" : "none";
   document.getElementById("focal-2-wrapper").style.display = isStacked ? "block" : "none";
   document.getElementById("focal-label-1").textContent = isStacked ? "Focal point 1 (Top Image)" : "Focal point";
+  document.getElementById("image-upload-text").textContent = slide.imageUrl ? "🔄 Replace photo" : "🖼 Add photo";
+  document.getElementById("image-upload-text-2").textContent = slide.imageUrl2 ? "🔄 Replace photo 2" : "🖼 Add photo 2";
+  document.getElementById("photo-label-1").textContent = isStacked ? "Photo 1 (top)" : "Photo on this slide";
+  document.getElementById("zoom-label-1").textContent = isStacked ? "Zoom 1 (top)" : "Zoom";
+  document.getElementById("zoom-1-wrapper").style.display = textOnly ? "none" : "";
   document.getElementById("image-name").textContent = slide.imageName || "";
   document.getElementById("image-name-2").textContent = slide.imageName2 || "";
   [["image-ai-warning", slide.imageUrl && slide.aiFlags], ["image-ai-warning-2", slide.imageUrl2 && slide.aiFlags2]].forEach(([id, flags]) => {
@@ -552,8 +655,7 @@ function fillEditor() {
   fields.body.value = slide.body || "";
   fields.caption.value = slide.caption || "";
   fields.cta.value = slide.cta || "";
-  fields.focal.value = getFocalPreset(getPhotoPosition(slide));
-  fields.focal2.value = getFocalPreset(getPhotoPosition(slide, true));
+  syncPhotoFields(slide);
   fields.layout.value = slide.layout || "text-first";
   fields.imageFit.value = slide.imageFit || "cover";
   fields.backdrop.value = slide.backdrop || "none";
@@ -615,7 +717,9 @@ function paintCard(slide, card = document.getElementById("carousel-card")) {
   if (slide.imageUrl) {
     photo.style.backgroundImage = `url(${slide.imageUrl})`;
     photo.style.backgroundPosition = `${photoPosition.x}% ${photoPosition.y}%`;
+    photo.style.backgroundSize = photoBackgroundSize(slide, false, rects[0].w * 0.8 / rects[0].h);
   } else {
+    photo.style.backgroundSize = "";
     photo.style.backgroundImage = "linear-gradient(180deg, rgba(5,24,36,0.10), rgba(5,24,36,0.58))";
   }
 
@@ -625,7 +729,10 @@ function paintCard(slide, card = document.getElementById("carousel-card")) {
   if (slide.imageUrl2) {
     photo2.style.backgroundImage = `url(${slide.imageUrl2})`;
     photo2.style.backgroundPosition = `${photoPosition2.x}% ${photoPosition2.y}%`;
+    const rect2 = rects[1] || rects[0];
+    photo2.style.backgroundSize = photoBackgroundSize(slide, true, rect2.w * 0.8 / rect2.h);
   } else {
+    photo2.style.backgroundSize = "";
     photo2.style.backgroundImage = "linear-gradient(180deg, rgba(30,136,133,0.10), rgba(30,136,133,0.4))";
   }
 
@@ -689,41 +796,96 @@ document.getElementById("reset-text-positions").addEventListener("click", () => 
   setMessage("Text moved back to its standard positions on this slide.");
 });
 
+// Drag the photo to move it; pinch (two fingers), or Ctrl/⌘ + scroll, to zoom; double-click to zoom back out
 function enablePhotoDragging(element, second = false) {
+  const hasPhoto = () => !!(second ? slides[activeIndex].imageUrl2 : slides[activeIndex].imageUrl);
+  const pointers = new Map();
   let drag = null;
+  let pinch = null;
+  const distance = () => {
+    const [a, b] = [...pointers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y) || 1;
+  };
   element.addEventListener("pointerdown", (event) => {
-    const slide = slides[activeIndex];
-    if (event.button !== 0 || !(second ? slide.imageUrl2 : slide.imageUrl)) return;
-    const bounds = element.getBoundingClientRect();
-    const position = getPhotoPosition(slide, second);
-    drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, width: bounds.width, height: bounds.height, position };
+    if (event.button !== 0 || !hasPhoto()) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     element.setPointerCapture(event.pointerId);
-    element.style.cursor = "grabbing";
     event.preventDefault();
+    const slide = slides[activeIndex];
+    if (pointers.size === 2) {
+      drag = null;
+      pinch = { distance: distance(), zoom: getPhotoZoom(slide, second) };
+    } else if (pointers.size === 1) {
+      // The photo's size, measured once: it doesn't change while dragging
+      drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, position: getPhotoPosition(slide, second), geometry: photoGeometry(element, slide, second) };
+      element.style.cursor = "grabbing";
+    }
   });
   element.addEventListener("pointermove", (event) => {
+    if (!pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinch && pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      zoomPhoto(element, second, pinch.zoom * distance() / pinch.distance, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      return;
+    }
     if (!drag || event.pointerId !== drag.pointerId) return;
     const slide = slides[activeIndex];
-    const position = setPhotoPosition(slide, {
-      x: drag.position.x - (event.clientX - drag.x) / drag.width * 100,
-      y: drag.position.y - (event.clientY - drag.y) / drag.height * 100
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    const g = drag.geometry;
+    // Moves the photo with the pointer: the position runs 0-100 across the part of the photo that can show
+    const move = (percent, delta, box, size) => Math.abs(box - size) >= 1 ? percent + delta / (box - size) * 100 : percent;
+    setPhotoPosition(slide, g ? {
+      x: move(drag.position.x, dx, g.box.width, g.w),
+      y: move(drag.position.y, dy, g.box.height, g.h)
+    } : {
+      x: drag.position.x - dx / element.clientWidth * 100,
+      y: drag.position.y - dy / element.clientHeight * 100
     }, second);
-    if (second) fields.focal2.value = getFocalPreset(position);
-    else fields.focal.value = getFocalPreset(position);
+    syncPhotoFields(slide);
     paintCard(slide);
   });
   const finishDrag = (event) => {
-    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!pointers.delete(event.pointerId)) return;
+    // Lifting one finger of a pinch doesn't turn into a drag, which would make the photo jump
+    if (pointers.size < 2) pinch = null;
     drag = null;
-    element.style.cursor = (second ? slides[activeIndex].imageUrl2 : slides[activeIndex].imageUrl) ? "grab" : "default";
-    renderRail();
+    if (pointers.size === 0) {
+      element.style.cursor = hasPhoto() ? "grab" : "default";
+      renderRail();
+    }
   };
   element.addEventListener("pointerup", finishDrag);
   element.addEventListener("pointercancel", finishDrag);
+  // Trackpad pinches arrive as wheel events with Ctrl held
+  element.addEventListener("wheel", (event) => {
+    if (!(event.ctrlKey || event.metaKey) || !hasPhoto()) return;
+    event.preventDefault();
+    const delta = Math.max(-20, Math.min(20, event.deltaY * (event.deltaMode === 1 ? 20 : 1)));
+    zoomPhoto(element, second, getPhotoZoom(slides[activeIndex], second) * Math.exp(-delta * 0.01), event.clientX, event.clientY);
+    renderRailSoon();
+  }, { passive: false });
+  element.addEventListener("dblclick", () => {
+    if (!hasPhoto()) return;
+    zoomPhoto(element, second, 1);
+    renderRail();
+  });
 }
 
 enablePhotoDragging(document.getElementById("photo-surface"));
 enablePhotoDragging(document.getElementById("photo-surface-2"), true);
+
+[["", false, "photo-surface"], ["-2", true, "photo-surface-2"]].forEach(([suffix, second, surfaceId]) => {
+  const surface = document.getElementById(surfaceId);
+  const slider = document.getElementById("photo-zoom" + suffix);
+  slider.addEventListener("input", () => zoomPhoto(surface, second, slider.value / 100));
+  slider.addEventListener("change", renderRail);
+  document.getElementById("photo-zoom-reset" + suffix).addEventListener("click", () => {
+    zoomPhoto(surface, second, 1);
+    renderRail();
+  });
+});
 
 const COPY_SUFFIX = /(\s*[-_]?\s*copy(\s*\d+)?|\s*\(\d+\))+$/;
 
@@ -787,7 +949,7 @@ function renderRail() {
     
     const thumbPosition = getPhotoPosition(slide);
     const thumbWallpaper = getWallpaperKey(slide);
-    let bgStyle = thumbWallpaper ? `background-image: url(${getWallpaperThumb(thumbWallpaper)});` : slide.imageUrl ? `background-image: url(${slide.imageUrl}); background-position: ${thumbPosition.x}% ${thumbPosition.y}%;` : `background: #0c3150;`;
+    let bgStyle = thumbWallpaper ? `background-image: url(${getWallpaperThumb(thumbWallpaper)});` : slide.imageUrl ? `background-image: url(${slide.imageUrl}); background-position: ${thumbPosition.x}% ${thumbPosition.y}%;${photoBackgroundSize(slide, false, 0.8) ? ` background-size: ${photoBackgroundSize(slide, false, 0.8)};` : ""}` : `background: #0c3150;`;
     let thumbText = slide.headline ? slide.headline.substring(0, 20) + "..." : slide.stage || "Slide " + (index + 1);
     
     item.innerHTML = `<span class="thumb-photo fit-${thumbWallpaper ? "cover" : slide.imageFit}" style="${bgStyle}"></span>
@@ -1178,6 +1340,10 @@ document.getElementById('image-upload').addEventListener('change', async functio
     const slide = slides[activeIndex];
     slide.imageName = file.name;
     slide.aiFlags = [];
+    // A new photo starts uncropped: the old zoom and custom position were for the old one
+    slide.photoZoom = 1;
+    if (slide.focal === "custom") setPhotoPosition(slide, { x: 50, y: 50 });
+    syncPhotoFields(slide);
     updatePhotoControls(slide);
     slide.imageUrl = await fileToDataUrl(file);
     slide.aiFlags = await checkPhotoForAi(file);
@@ -1194,6 +1360,9 @@ document.getElementById('image-upload-2').addEventListener('change', async funct
     const slide = slides[activeIndex];
     slide.imageName2 = file.name;
     slide.aiFlags2 = [];
+    slide.photoZoom2 = 1;
+    if (slide.focal2 === "custom") setPhotoPosition(slide, { x: 50, y: 50 }, true);
+    syncPhotoFields(slide);
     updatePhotoControls(slide);
     slide.imageUrl2 = await fileToDataUrl(file);
     slide.aiFlags2 = await checkPhotoForAi(file);
@@ -1212,6 +1381,32 @@ function createBlankSlide() {
     font: "playfair", frame: "none", borderColor: "gold", textOffsets: {}
   };
 }
+
+// Photo as new slide: each photo gets a new slide after the open one, in the open slide's style
+document.getElementById("new-slide-photo").addEventListener("change", async function(e) {
+  const files = [...e.target.files]
+    .filter((file) => file.type.startsWith("image/"))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+  e.target.value = "";
+  if (files.length === 0) return;
+  const current = slides[activeIndex];
+  setMessage(files.length === 1 ? "Adding the photo…" : `Adding ${files.length} photos…`);
+  let flagged = 0;
+  for (const file of files) {
+    const slide = createBlankSlide();
+    // Same look as the open slide; a text-only or stacked slide would hide or half-show the photo
+    if (current.layout === "text-first") slide.layout = "text-first";
+    ["font", "frame", "frameColor", "borderColor", "hideBorder", "imageFit"].forEach((key) => { if (current[key] !== undefined) slide[key] = current[key]; });
+    slide.imageName = file.name;
+    slide.imageUrl = await fileToDataUrl(file);
+    slide.aiFlags = await checkPhotoForAi(file);
+    if (slide.aiFlags.length) flagged++;
+    slides.splice(activeIndex + 1, 0, slide);
+    activeIndex++;
+  }
+  updateInterface();
+  setMessage((files.length === 1 ? "Added a slide with the photo." : `Added ${files.length} slides, one per photo.`) + (flagged ? ` Warning: ${flagged} ${flagged === 1 ? "has" : "have"} metadata saying generative AI was used.` : ""));
+});
 
 // Folder upload: one slide per photo in file name order, filling empty slides before adding new ones
 document.getElementById('folder-upload').addEventListener('change', async function(e) {
@@ -1546,7 +1741,7 @@ async function drawSlideOnCanvas(ctx, slide, targetW, targetH) {
   if (slide.layout === "stacked") {
     [[img1, rects[0], false, "rgba(5,24,36,0.15)"], [img2, rects[1], true, "rgba(30,136,133,0.15)"]].forEach(([img, r, second, placeholder]) => {
       if (img) {
-        drawNativeImage(ctx, img, r.x, r.y, r.w, r.h, slide.imageFit, getPhotoPosition(slide, second));
+        drawNativeImage(ctx, img, r.x, r.y, r.w, r.h, slide.imageFit, getPhotoPosition(slide, second), getPhotoZoom(slide, second));
       } else {
         ctx.fillStyle = placeholder;
         ctx.fillRect(r.x, r.y, r.w, r.h);
@@ -1556,7 +1751,7 @@ async function drawSlideOnCanvas(ctx, slide, targetW, targetH) {
     const r = rects[0];
     ctx.save();
     if (slide.layout === "text-first") ctx.filter = "saturate(0.88)";
-    drawNativeImage(ctx, img1, r.x, r.y, r.w, r.h, slide.imageFit, getPhotoPosition(slide));
+    drawNativeImage(ctx, img1, r.x, r.y, r.w, r.h, slide.imageFit, getPhotoPosition(slide), getPhotoZoom(slide));
     ctx.restore();
   }
 
@@ -1727,7 +1922,7 @@ document.getElementById("download-carousel").addEventListener("click", async () 
 });
 
 
-function drawNativeImage(ctx, img, x, y, w, h, fit, position) {
+function drawNativeImage(ctx, img, x, y, w, h, fit, position, zoom = 1) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, w, h);
@@ -1738,32 +1933,16 @@ function drawNativeImage(ctx, img, x, y, w, h, fit, position) {
   let renderW, renderH, renderX, renderY;
 
   if (fit === 'contain') {
-    if (imgRatio > boxRatio) {
-      renderW = w;
-      renderH = w / imgRatio;
-      renderX = x + (w - renderW) * position.x / 100;
-      renderY = y + (h - renderH) * position.y / 100;
-    } else {
-      renderH = h;
-      renderW = h * imgRatio;
-      renderX = x + (w - renderW) * position.x / 100;
-      renderY = y + (h - renderH) * position.y / 100;
-    }
     ctx.fillStyle = "#fffaf0";
     ctx.fillRect(x, y, w, h);
-  } else {
-    if (imgRatio > boxRatio) {
-      renderH = h;
-      renderW = h * imgRatio;
-      renderX = x + (w - renderW) * position.x / 100;
-      renderY = y;
-    } else {
-      renderW = w;
-      renderH = w / imgRatio;
-      renderX = x;
-      renderY = y + (h - renderH) * position.y / 100;
-    }
   }
+  // The size at zoom 1, as the preview's background-size cover / contain, then zoomed. The position places it
+  // the way background-position does: 0% lines up the left (top) edges, 100% the right (bottom) ones.
+  const fillHeight = fit === 'contain' ? imgRatio <= boxRatio : imgRatio > boxRatio;
+  renderH = (fillHeight ? h : w / imgRatio) * zoom;
+  renderW = (fillHeight ? h * imgRatio : w) * zoom;
+  renderX = x + (w - renderW) * position.x / 100;
+  renderY = y + (h - renderH) * position.y / 100;
   ctx.drawImage(img, renderX, renderY, renderW, renderH);
   ctx.restore();
 }
@@ -1958,16 +2137,45 @@ document.addEventListener("keydown", (e) => {
 });
 
 // NEXTCLOUD APP. When the Nextcloud app serves this page, <html> carries its settings as data- attributes:
-// data-host="nextcloud" for the editor, or "nextcloud-review" for a review link. Opened as a plain file there are none
-// and none of this runs.
+// data-host="nextcloud" for the editor, "nextcloud-review" for a review link, or "nextcloud-guest" for an edit link
+// (a guest editing a shared carousel). Opened as a plain file there are none and none of this runs.
 const host = document.documentElement.dataset;
 const nextcloud = host.host === "nextcloud" ? {
   folder: host.folder,       // where carousels are saved, e.g. "/Carousels"
   dav: host.dav,             // the user's files over WebDAV
   shares: host.shares,       // Nextcloud's sharing API
   reviewUrl: host.reviewUrl, // a review link, with __TOKEN__ for the share token
-  file: null                 // the open carousel's path in the user's files, once opened or saved
+  file: null,                // the open carousel's path in the user's files, once opened or saved
+  etag: null                 // the version of that file this editor has, so a save can't replace newer changes
 } : null;
+const guest = host.host === "nextcloud-guest" ? {
+  projectUrl: host.projectUrl, // the shared project file
+  saveUrl: host.saveUrl,       // where saves go
+  title: projectNameFromFile(host.projectName || ""),
+  name: host.guestName || "",  // the name the owner gave the link
+  etag: null
+} : null;
+
+// Leaving with unsaved changes asks first. What was last opened or saved is kept as text to compare with.
+let savedSnapshot = null;
+function markSaved() {
+  savedSnapshot = JSON.stringify(slides);
+}
+window.addEventListener("beforeunload", (e) => {
+  if ((nextcloud || guest) && savedSnapshot !== null && savedSnapshot !== JSON.stringify(slides)) e.preventDefault();
+});
+
+// Asked when a save finds the carousel was saved by someone else since it was opened here
+function askAboutConflict() {
+  return askDialog({
+    title: "Changed since you opened it",
+    body: [
+      paragraph("Someone else saved this carousel after you opened it, perhaps through an edit link. Saving now replaces their changes."),
+      paragraph("Load theirs to see their version (your changes since your last save are lost), or save yours over it.")
+    ],
+    actions: [{ label: "Load theirs", value: "reload" }, { label: "Save mine over it", value: "overwrite" }, { label: "Cancel", value: "", primary: true }]
+  });
+}
 const PROJECT_EXTENSION = ".carousel.json";
 
 // Nextcloud needs its request token on every change. The Nextcloud page around the editor's frame keeps a fresh
@@ -1977,6 +2185,10 @@ function requestToken() {
     if (window.parent !== window && window.parent.OC && window.parent.OC.requestToken) return window.parent.OC.requestToken;
   } catch { /* not the same site */ }
   return host.requesttoken;
+}
+
+function projectNameFromFile(name) {
+  return name.endsWith(".carousel.json") ? name.slice(0, -".carousel.json".length) : name.replace(/\.json$/i, "");
 }
 
 function projectName(path) {
@@ -2093,8 +2305,24 @@ async function saveToNextcloud({ askName = false } = {}) {
   const folder = await dav("MKCOL", nextcloud.folder);
   // 405 means the folder is already there
   if (!folder.ok && folder.status !== 405) throw new Error(`Couldn't create your ${nextcloud.folder} folder (${folder.status}).`);
-  const saved = await dav("PUT", path, { body: JSON.stringify(slides, null, 2), headers: { "Content-Type": "application/json" } });
+  const body = JSON.stringify(slides, null, 2);
+  // Saving over the open file only if it's still the version opened here; a guest may have saved since
+  const checked = path === nextcloud.file && nextcloud.etag;
+  let saved = await dav("PUT", path, { body, headers: { "Content-Type": "application/json", ...(checked ? { "If-Match": nextcloud.etag } : {}) } });
+  if (saved.status === 412) {
+    setMessage("");
+    const choice = await askAboutConflict();
+    if (choice === "reload") {
+      await loadFromNextcloud(path);
+      return false;
+    }
+    if (choice !== "overwrite") return false;
+    setMessage("Saving to Nextcloud…");
+    saved = await dav("PUT", path, { body, headers: { "Content-Type": "application/json" } });
+  }
   if (!saved.ok) throw new Error(`Couldn't save the carousel (${saved.status}).`);
+  nextcloud.etag = saved.headers.get("ETag");
+  markSaved();
   nextcloud.file = path;
   showNextcloudFile();
   setMessage(`Saved "${projectName(path)}" to ${nextcloud.folder}.`);
@@ -2140,8 +2368,10 @@ async function loadFromNextcloud(path) {
   if (!response.ok) throw new Error(`Couldn't open the carousel (${response.status}).`);
   const opened = parseProject(await response.text());
   nextcloud.file = path;
+  nextcloud.etag = response.headers.get("ETag");
   showNextcloudFile();
   replaceSlides(opened);
+  markSaved();
   setMessage(`Opened "${projectName(path)}".`);
 }
 
@@ -2209,11 +2439,14 @@ function renderLibrary(container, files, links, notice = "") {
 
     const linkList = el("ul", "nc-links");
     const shares = links.get(file.name) || [];
-    if (!shares.length) linkList.append(el("li", "nc-links-empty", "No review links yet"));
+    if (!shares.length) linkList.append(el("li", "nc-links-empty", "No links yet"));
     shares.forEach((share) => {
       const row = el("li", "nc-link");
       const info = el("div", "nc-link-info");
-      info.append(el("span", "nc-link-label", share.label || "Review link"));
+      const canEdit = (share.permissions & 2) !== 0;
+      const label = el("span", "nc-link-label", share.label || (canEdit ? "Edit link" : "Review link"));
+      label.append(el("span", canEdit ? "nc-badge nc-badge-edit" : "nc-badge nc-badge-view", canEdit ? "Can edit" : "View only"));
+      info.append(label);
       const meta = ["Created " + formatDate(new Date(share.stime * 1000))];
       if (share.expiration) {
         const expires = new Date(share.expiration.replace(" ", "T"));
@@ -2250,14 +2483,28 @@ function renderLibrary(container, files, links, notice = "") {
       linkList.append(row);
     });
 
-    const add = el("button", "nc-add-link", "+ New review link");
+    const add = el("button", "nc-add-link", "+ New link");
     add.type = "button";
     add.addEventListener("click", () => {
       const form = el("div", "nc-new-link");
+      const access = el("select", "field-control nc-access");
+      access.setAttribute("aria-label", "What the link allows");
+      [["view", "Can view"], ["edit", "Can edit"]].forEach(([value, text]) => {
+        const option = el("option", "", text);
+        option.value = value;
+        access.append(option);
+      });
       const labelInput = el("input", "field-control");
-      labelInput.placeholder = "Label, e.g. For Jane";
       labelInput.maxLength = 120;
-      labelInput.setAttribute("aria-label", "Label for the link");
+      // An edit link needs a name, so its edits can be told apart: it's the name the guest edits under
+      const setPlaceholder = () => {
+        const edit = access.value === "edit";
+        labelInput.placeholder = edit ? "Their name (needed), e.g. Jane" : "Label, e.g. For Jane";
+        labelInput.setAttribute("aria-label", edit ? "Name of the person who'll edit" : "Label for the link");
+        labelInput.required = edit;
+      };
+      setPlaceholder();
+      access.addEventListener("change", () => { setPlaceholder(); labelInput.focus(); });
       const dateLabel = el("label", "nc-date-label", "Expires");
       const dateInput = el("input", "field-control");
       dateInput.type = "date";
@@ -2270,14 +2517,29 @@ function renderLibrary(container, files, links, notice = "") {
       cancel.type = "button";
       cancel.addEventListener("click", () => form.replaceWith(add));
       create.addEventListener("click", run(create, async () => {
-        const params = { path, shareType: "3", permissions: "1", label: labelInput.value.trim() };
+        const edit = access.value === "edit";
+        const name = labelInput.value.trim();
+        if (edit && !name) {
+          create.disabled = false;
+          labelInput.focus();
+          labelInput.reportValidity();
+          return;
+        }
+        const params = { path, shareType: "3", permissions: edit ? "3" : "1", label: name };
         if (dateInput.value) params.expireDate = dateInput.value;
-        await ocs("POST", params);
-        await refresh("Created a new review link. Copy it to send it.");
+        const share = await ocs("POST", params);
+        // Nextcloud quietly drops edit permission when public editing is turned off
+        if (edit && !(share.permissions & 2)) {
+          await ocs("DELETE", {}, "/" + encodeURIComponent(share.id));
+          throw new Error("Nextcloud wouldn't make an editable link. An admin may have turned off editing through public links (\"Allow public uploads\" in Sharing settings).");
+        }
+        await refresh(edit
+          ? `Created an edit link for ${name}. Anyone with it can change this carousel, so send it only to them.`
+          : "Created a new review link. Copy it to send it.");
       }));
       // Enter in the label makes the link instead of closing the dialog
       labelInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); create.click(); } });
-      form.append(labelInput, dateLabel, cancel, create);
+      form.append(access, labelInput, dateLabel, cancel, create);
       add.replaceWith(form);
       labelInput.focus();
     });
@@ -2296,7 +2558,7 @@ async function getReviewLink() {
   const shares = await ocs("GET", { path: nextcloud.file, reshares: "false" });
   const now = new Date();
   // The general link: no label, so it isn't one made for a particular person; no password; not expired
-  let share = shares.find((s) => s.share_type === 3 && !s.label && !s.password && !(s.expiration && new Date(s.expiration.replace(" ", "T")) < now));
+  let share = shares.find((s) => s.share_type === 3 && !(s.permissions & 2) && !s.label && !s.password && !(s.expiration && new Date(s.expiration.replace(" ", "T")) < now));
   if (!share) share = await ocs("POST", { path: nextcloud.file, shareType: "3", permissions: "1" });
   const link = nextcloud.reviewUrl.replace("__TOKEN__", encodeURIComponent(share.token));
   setMessage("");
@@ -2315,7 +2577,7 @@ async function getReviewLink() {
     body: [
       paragraph("Anyone with this link can see the carousel, read-only, without signing in. It always shows the last saved version."),
       row,
-      paragraph("To make links for particular people, with a label or expiry date, or to remove links, use Carousels.")
+      paragraph("To make links for particular people, with a label or expiry date, links that let someone edit, or to remove links, use Carousels.")
     ],
     actions: [{ label: "Done", value: "done", primary: true }, { label: "Open it", value: "open" }]
   });
@@ -2381,6 +2643,47 @@ async function exportSlidesToNextcloud() {
   });
 }
 
+// EDIT LINKS: a guest opens the shared carousel in the editor, and Save writes it back through the link
+async function loadGuestProject() {
+  setMessage("Opening the carousel…");
+  const response = await fetch(guest.projectUrl, { credentials: "same-origin", cache: "no-store" });
+  if (!response.ok) throw new Error(response.status === 404 ? "This link isn't available any more. Ask whoever sent it for a new one." : `Couldn't open the carousel (${response.status}).`);
+  const opened = parseProject(await response.text());
+  guest.etag = response.headers.get("ETag");
+  replaceSlides(opened);
+  markSaved();
+  setMessage("");
+}
+
+function guestPut(body, checked) {
+  return fetch(guest.saveUrl, {
+    method: "PUT", body, credentials: "same-origin",
+    headers: { "Content-Type": "application/json", Accept: "application/json", requesttoken: requestToken(), ...(checked && guest.etag ? { "If-Match": guest.etag } : {}) }
+  });
+}
+
+async function guestSave() {
+  setMessage("Saving…");
+  const body = JSON.stringify(slides, null, 2);
+  let response = await guestPut(body, true);
+  if (response.status === 409) {
+    setMessage("");
+    const choice = await askAboutConflict();
+    if (choice === "reload") return loadGuestProject();
+    if (choice !== "overwrite") return;
+    setMessage("Saving…");
+    response = await guestPut(body, false);
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const reason = response.status === 403 ? "This link no longer lets you edit." : response.status === 404 ? "This link isn't available any more." : (data && data.message) || `Nextcloud said no (${response.status}).`;
+    throw new Error(`Couldn't save. ${reason}`);
+  }
+  guest.etag = response.headers.get("ETag") || (data && data.etag ? `"${data.etag}"` : null);
+  markSaved();
+  setMessage(`Saved "${guest.title}". Whoever shared it sees your changes.`);
+}
+
 // Runs one of the Nextcloud actions, showing any failure under the editor
 function nextcloudAction(action) {
   return async () => {
@@ -2393,19 +2696,10 @@ function nextcloudAction(action) {
   };
 }
 
-if (nextcloud) {
-  const bar = document.getElementById("nextcloud-bar");
-  bar.classList.replace("hidden", "flex");
-  document.getElementById("help-nextcloud").hidden = false;
-  document.getElementById("help-files-local").hidden = true;
-  document.getElementById("help-files-nextcloud").hidden = false;
-  // The file actions move into the Export menu, renamed for what they do here
+// The file actions move into the Export menu, renamed for what they do here
+function moveFileActionsToExportMenu(items) {
   const panel = document.getElementById("export-menu-panel");
-  [
-    ["download-carousel", "Download slides", "PNGs to this computer"],
-    ["export-project", "Download project file", "The carousel, photos included, as one file"],
-    ["import-project-button", "Import a project file…", "From this computer, e.g. one saved by the editor opened locally"]
-  ].forEach(([id, label, detail]) => {
+  items.forEach(([id, label, detail]) => {
     const item = document.getElementById(id);
     item.className = "export-menu-item";
     item.removeAttribute("title");
@@ -2414,17 +2708,54 @@ if (nextcloud) {
     panel.appendChild(item);
   });
   document.getElementById("file-actions").remove();
+}
+
+// Ctrl/⌘+S saves to Nextcloud instead of the browser's "save page"
+function saveOnCtrlS(save) {
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s" && !review.active && !ncDialog.open) {
+      e.preventDefault();
+      nextcloudAction(save)();
+    }
+  });
+}
+
+if (nextcloud || guest) {
+  document.getElementById("nextcloud-bar").classList.replace("hidden", "flex");
+  document.getElementById("help-files-local").hidden = true;
+}
+
+if (nextcloud) {
+  document.getElementById("help-nextcloud").hidden = false;
+  document.getElementById("help-files-nextcloud").hidden = false;
+  moveFileActionsToExportMenu([
+    ["download-carousel", "Download slides", "PNGs to this computer"],
+    ["export-project", "Download project file", "The carousel, photos included, as one file"],
+    ["import-project-button", "Import a project file…", "From this computer, e.g. one saved by the editor opened locally"]
+  ]);
   document.getElementById("export-to-nextcloud").addEventListener("click", nextcloudAction(exportSlidesToNextcloud));
   document.getElementById("nextcloud-open").addEventListener("click", nextcloudAction(openLibrary));
   document.getElementById("nextcloud-save").addEventListener("click", nextcloudAction(() => saveToNextcloud()));
   document.getElementById("nextcloud-share").addEventListener("click", nextcloudAction(getReviewLink));
-  // Ctrl/⌘+S saves to Nextcloud instead of the browser's "save page"
-  document.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s" && !review.active && !ncDialog.open) {
-      e.preventDefault();
-      nextcloudAction(() => saveToNextcloud())();
-    }
-  });
+  saveOnCtrlS(() => saveToNextcloud());
+}
+
+if (guest) {
+  // Only what a guest can do: save back through the link, review, and download
+  ["nextcloud-open", "nextcloud-share", "export-to-nextcloud"].forEach((id) => document.getElementById(id).remove());
+  document.getElementById("help-guest").hidden = false;
+  moveFileActionsToExportMenu([
+    ["download-carousel", "Download slides", "PNGs to this computer"],
+    ["export-project", "Download project file", "The carousel, photos included, as one file"]
+  ]);
+  document.getElementById("import-project-button").remove();
+  const file = document.getElementById("nextcloud-file");
+  file.textContent = guest.name ? `${guest.title} · editing as ${guest.name}` : guest.title;
+  file.title = "You're editing a carousel shared with you. Save sends your changes back to whoever shared it.";
+  document.getElementById("nextcloud-save").title = "Save your changes to the shared carousel";
+  document.title = `${guest.title} · Carousel editor`;
+  document.getElementById("nextcloud-save").addEventListener("click", nextcloudAction(guestSave));
+  saveOnCtrlS(guestSave);
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -2433,7 +2764,9 @@ window.addEventListener("DOMContentLoaded", () => {
   fitPreviewToWindow();
 
   const params = new URLSearchParams(location.search);
-  if (host.host === "nextcloud-review") {
+  if (nextcloud) markSaved();
+  if (guest) nextcloudAction(loadGuestProject)();
+  else if (host.host === "nextcloud-review") {
     // A Nextcloud review link: the page comes with the address of the shared project
     openReview({ fromEditor: false });
     const title = projectName(host.projectName || "");

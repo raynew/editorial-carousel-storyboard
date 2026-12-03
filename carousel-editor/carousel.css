@@ -559,3 +559,19 @@ body.is-reviewing > :not(#review-mode) { display: none !important; }
 .action-button.final-action:hover { background: linear-gradient(180deg, #ebbd55, #d4a13a); box-shadow: 0 0 0 6px rgba(200, 152, 52, 0.36), 0 10px 26px rgba(0, 0, 0, 0.34); }
 .export-menu[open] > .final-action { box-shadow: 0 0 0 4px rgba(255, 250, 240, 0.5), 0 8px 22px rgba(0, 0, 0, 0.3); }
 .final-action-caret { font-size: 0.75em; }
+
+/* Edit links */
+.nc-link-label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.nc-badge-edit { background: #fbecc8; color: #7a5713; }
+.nc-badge-view { background: #edf0f2; color: var(--muted); }
+.nc-new-link > .nc-access { flex: 0 0 auto; width: auto; }
+
+/* Photo zoom */
+.zoom-label { display: flex; justify-content: space-between; margin-bottom: 0.5rem; color: #fffaf0; font-size: 0.875rem; font-weight: 700; }
+.zoom-label output { color: var(--gold); font-variant-numeric: tabular-nums; }
+.zoom-row { display: flex; align-items: center; gap: 0.75rem; }
+.zoom-slider { flex: 1; accent-color: var(--gold); }
+.zoom-reset { padding: 0.3rem 0.7rem; border: 1px solid rgba(255, 250, 240, 0.45); border-radius: 999px; background: transparent; color: #fffaf0; font-size: 0.72rem; font-weight: 800; cursor: pointer; }
+.zoom-reset:hover { background: rgba(255, 250, 240, 0.12); }
+.zoom-hint { margin-top: 0.4rem; color: #d9e3de; font-size: 0.72rem; line-height: 1.4; }
+.zoom-hint kbd { padding: 0 0.3rem; border: 1px solid rgba(255, 250, 240, 0.4); border-radius: 4px; font-family: inherit; font-size: 0.68rem; }

@@ -14,18 +14,21 @@ use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\DataDisplayResponse;
+use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\Response;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\Constants;
 use OCP\Files\File;
 use OCP\IRequest;
 use OCP\IURLGenerator;
+use OCP\Util;
 use OCP\Share\Exceptions\ShareNotFound;
 use OCP\Share\IManager;
 use OCP\Share\IShare;
 
 /**
- * Review links: anyone with the link sees the carousel read-only, without signing in.
+ * Review links: anyone with the link sees the carousel read-only, without signing in. Edit links (a link share
+ * that also allows editing) open the editor instead, and save back into the shared file.
  * A review link is built on an ordinary Nextcloud public link share of the project file, so expiry dates and
  * deleting the share in Files work as usual. Password-protected links aren't supported yet and are refused.
  */
@@ -45,9 +48,22 @@ class ReviewController extends Controller {
 	#[AnonRateLimit(limit: 60, period: 60)]
 	#[FrontpageRoute(verb: 'GET', url: '/s/{token}')]
 	public function show(string $token): Response {
-		$file = $this->findFile($token);
-		if (is_string($file)) {
-			return $this->unavailable($file);
+		$share = $this->findShare($token);
+		if (is_string($share)) {
+			return $this->unavailable($share);
+		}
+		/** @var File $file */
+		$file = $share->getNode();
+		if ($this->canEdit($share)) {
+			return $this->editorPage->render([
+				'host' => 'nextcloud-guest',
+				'project-url' => $this->urlGenerator->linkToRoute('carousel_editor.review.project', ['token' => $token]),
+				'save-url' => $this->urlGenerator->linkToRoute('carousel_editor.review.save', ['token' => $token]),
+				'project-name' => $file->getName(),
+				// The name the owner gave the link, e.g. "Jane"
+				'guest-name' => $share->getLabel(),
+				'requesttoken' => Util::callRegister(),
+			]);
 		}
 		return $this->editorPage->render([
 			'host' => 'nextcloud-review',
@@ -62,20 +78,75 @@ class ReviewController extends Controller {
 	#[AnonRateLimit(limit: 60, period: 60)]
 	#[FrontpageRoute(verb: 'GET', url: '/s/{token}/project')]
 	public function project(string $token): Response {
-		$file = $this->findFile($token);
-		if (is_string($file)) {
-			return $this->unavailable($file);
+		$share = $this->findShare($token);
+		if (is_string($share)) {
+			return $this->unavailable($share);
 		}
+		/** @var File $file */
+		$file = $share->getNode();
 		return new DataDisplayResponse($file->getContent(), Http::STATUS_OK, [
 			'Content-Type' => 'application/json; charset=utf-8',
 			'Cache-Control' => 'no-store',
+			'ETag' => '"' . $file->getEtag() . '"',
 		]);
 	}
 
 	/**
-	 * The shared project file, or why it can't be shown
+	 * Saves the carousel through an edit link. The body is the project file. The editor sends the ETag of the
+	 * version it opened as If-Match, so a save never silently replaces changes made since (by the owner or
+	 * another guest): that answers 409 and the editor asks what to do.
 	 */
-	private function findFile(string $token): File|string {
+	#[PublicPage]
+	#[BruteForceProtection(action: 'carousel_editor_review')]
+	#[AnonRateLimit(limit: 30, period: 60)]
+	#[FrontpageRoute(verb: 'PUT', url: '/s/{token}/project')]
+	public function save(string $token): Response {
+		$share = $this->findShare($token);
+		if (is_string($share)) {
+			return $this->unavailable($share);
+		}
+		if (!$this->canEdit($share)) {
+			return new JSONResponse(['message' => 'This link is for viewing only.'], Http::STATUS_FORBIDDEN);
+		}
+		/** @var File $file */
+		$file = $share->getNode();
+
+		$body = file_get_contents('php://input', false, null, 0, self::MAX_PROJECT_BYTES + 1);
+		if ($body === false || $body === '') {
+			return new JSONResponse(['message' => 'Nothing to save.'], Http::STATUS_BAD_REQUEST);
+		}
+		if (strlen($body) > self::MAX_PROJECT_BYTES) {
+			return new JSONResponse(['message' => 'The carousel is too big to save (over 100 MB). Try smaller photos.'], Http::STATUS_REQUEST_ENTITY_TOO_LARGE);
+		}
+		$project = json_decode($body, true);
+		if (!is_array($project) || $project === [] || !array_is_list($project)) {
+			return new JSONResponse(['message' => 'That isn\'t a carousel project.'], Http::STATUS_BAD_REQUEST);
+		}
+		foreach ($project as $slide) {
+			if (!is_array($slide) || array_is_list($slide)) {
+				return new JSONResponse(['message' => 'That isn\'t a carousel project.'], Http::STATUS_BAD_REQUEST);
+			}
+		}
+
+		$expected = trim($this->request->getHeader('If-Match'), " \t\"");
+		if ($expected !== '' && $expected !== '*' && $expected !== $file->getEtag()) {
+			return new JSONResponse(['message' => 'The carousel was changed since you opened it.'], Http::STATUS_CONFLICT);
+		}
+		$file->putContent($body);
+		return new JSONResponse(['etag' => $file->getEtag()], Http::STATUS_OK, ['ETag' => '"' . $file->getEtag() . '"']);
+	}
+
+	/** Embedded photos make project files large, but not this large */
+	private const MAX_PROJECT_BYTES = 100 * 1024 * 1024;
+
+	private function canEdit(IShare $share): bool {
+		return ($share->getPermissions() & Constants::PERMISSION_UPDATE) !== 0;
+	}
+
+	/**
+	 * The link share of a project file, or why it can't be used
+	 */
+	private function findShare(string $token): IShare|string {
 		try {
 			// Throws for unknown and expired tokens, and when link sharing is turned off
 			$share = $this->shareManager->getShareByToken($token);
@@ -92,7 +163,7 @@ class ReviewController extends Controller {
 		if (!$node instanceof File || !str_ends_with(strtolower($node->getName()), '.json')) {
 			return 'This link isn\'t for a carousel project.';
 		}
-		return $node;
+		return $share;
 	}
 
 	private function unavailable(string $message): TemplateResponse {

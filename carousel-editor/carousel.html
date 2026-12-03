@@ -73,7 +73,11 @@
         </div>
         
         <div id="photo-source-row">
-          <div class="mt-4">
+          <div class="mt-4 flex flex-wrap gap-2">
+            <label class="action-button bg-[#c89834] text-[#10191d] hover:bg-[#b38629] cursor-pointer m-0" title="Adds a new slide after this one with the photo in it. Pick several photos to add a slide for each.">
+              ➕ Photo as new slide
+              <input type="file" id="new-slide-photo" accept="image/*" multiple class="hidden">
+            </label>
             <label class="action-button bg-[#c89834] text-[#10191d] hover:bg-[#b38629] cursor-pointer m-0" title="Empty slides fill first, then new slides are added.">
               📁 Upload photo folder
               <input type="file" id="folder-upload" webkitdirectory multiple class="hidden">
@@ -93,14 +97,20 @@
 
         <div id="photo-upload-row" class="grid sm:grid-cols-2 gap-4 mt-4">
           <div id="upload-1-container" style="grid-column: 1 / -1;">
-            <label class="block text-sm font-bold mb-2 text-[#fffaf0]">Upload Photo 1</label>
-            <input type="file" id="image-upload" accept="image/*" class="field-control bg-[#fffaf0] text-[#10191d] text-xs">
+            <label class="block text-sm font-bold mb-2 text-[#fffaf0]" id="photo-label-1">Photo on this slide</label>
+            <label class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa] cursor-pointer m-0" title="Puts a photo on this slide, replacing the one there">
+              <span id="image-upload-text">🔄 Replace photo</span>
+              <input type="file" id="image-upload" accept="image/*" class="hidden">
+            </label>
             <p id="image-name" class="mt-1 text-xs text-[#d9e3de] truncate" aria-live="polite"></p>
             <p id="image-ai-warning" class="ai-warning hidden" role="alert"></p>
           </div>
           <div id="upload-2-container" style="display: none;">
-            <label class="block text-sm font-bold mb-2 text-[#fffaf0] text-opacity-80">Upload Photo 2 (Stacked)</label>
-            <input type="file" id="image-upload-2" accept="image/*" class="field-control bg-[#fffaf0] text-[#10191d] text-xs">
+            <label class="block text-sm font-bold mb-2 text-[#fffaf0] text-opacity-80">Photo 2 (bottom)</label>
+            <label class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa] cursor-pointer m-0" title="Puts the bottom photo on this slide, replacing the one there">
+              <span id="image-upload-text-2">🔄 Replace photo 2</span>
+              <input type="file" id="image-upload-2" accept="image/*" class="hidden">
+            </label>
             <p id="image-name-2" class="mt-1 text-xs text-[#d9e3de] truncate" aria-live="polite"></p>
             <p id="image-ai-warning-2" class="ai-warning hidden" role="alert"></p>
           </div>
@@ -123,6 +133,15 @@
               <option value="custom">Custom</option>
             </select>
           </div>
+        </div>
+
+        <div id="zoom-1-wrapper" class="mt-4">
+          <label class="zoom-label" for="photo-zoom"><span id="zoom-label-1">Zoom</span><output id="photo-zoom-value" for="photo-zoom">100%</output></label>
+          <div class="zoom-row">
+            <input type="range" id="photo-zoom" class="zoom-slider" min="100" max="400" step="5" value="100">
+            <button type="button" id="photo-zoom-reset" class="zoom-reset">Reset</button>
+          </div>
+          <p class="zoom-hint">Drag the photo in the preview to move it. Pinch, or hold <kbd>Ctrl</kbd>/<kbd>⌘</kbd> and scroll over it, to zoom.</p>
         </div>
 
         <div class="grid sm:grid-cols-2 gap-4 mt-4">
@@ -163,6 +182,11 @@
             <option value="bottom">Bottom</option>
             <option value="custom">Custom</option>
           </select>
+          <label class="zoom-label mt-4" for="photo-zoom-2"><span>Zoom 2 (bottom)</span><output id="photo-zoom-value-2" for="photo-zoom-2">100%</output></label>
+          <div class="zoom-row">
+            <input type="range" id="photo-zoom-2" class="zoom-slider" min="100" max="400" step="5" value="100">
+            <button type="button" id="photo-zoom-reset-2" class="zoom-reset">Reset</button>
+          </div>
         </div>
       </section>
 
@@ -371,13 +395,22 @@
       <button class="help-close" value="" aria-label="Close help">×</button>
     </div>
     <div class="help-body">
+      <section id="help-guest" hidden>
+        <h3>Editing a shared carousel</h3>
+        <ul>
+          <li>This carousel was shared with you to edit. Change anything you like, then press <strong>Save</strong> (or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd>). Your changes go back to whoever shared it, and this link always opens the last saved version.</li>
+          <li>If someone else saved it while you were editing, Save asks whether to load their version or save yours over it.</li>
+          <li><strong>Review mode</strong> shows the deck the way a reviewer sees it. <strong>Export slides</strong> downloads the slides as PNGs.</li>
+        </ul>
+      </section>
       <section id="help-nextcloud" hidden>
         <h3>Saving and sharing in Nextcloud</h3>
         <ul>
           <li><strong>Save</strong> keeps the carousel in your Carousels folder in Nextcloud Files. The first save asks for a name. <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd> saves too.</li>
           <li><strong>Carousels</strong> lists everything you've saved, newest first, with each carousel's review links. Open one from there.</li>
           <li><strong>Get review link</strong> saves, then gives you a link that shows the deck read-only. Anyone with it can see it without signing in, and it always shows the last saved version.</li>
-          <li>To send separate links to different people, use <strong>+ New review link</strong> under a carousel in Carousels. Give it a label (e.g. "For Jane") and, if you like, an expiry date.</li>
+          <li>To send separate links to different people, use <strong>+ New link</strong> under a carousel in Carousels. Give it a label (e.g. "For Jane") and, if you like, an expiry date.</li>
+          <li>Choose <strong>Can edit</strong> to let someone change the carousel without signing in. Give the link their name. When they save, your carousel changes too, and the link always opens the latest version. If you both edit at once, whoever saves second is asked which version to keep.</li>
           <li><strong>Remove</strong> next to a link stops it working straight away. Links can also be managed from the file's sharing settings in Files.</li>
           <li>Links with a password don't work as review links yet.</li>
         </ul>
@@ -386,6 +419,8 @@
         <h3>Slides</h3>
         <ul>
           <li><strong>Add slide</strong> adds a slide at the end. <strong>Add text slide</strong> adds a text-only slide after the open one, on the same wallpaper. <strong>Duplicate</strong> copies the open slide.</li>
+          <li><strong>Photo as new slide</strong> adds a slide after the open one with the photo in it, in the open slide's style. Pick several photos to add a slide for each.</li>
+          <li><strong>Replace photo</strong> swaps the photo on the open slide (it reads <strong>Add photo</strong> when there isn't one).</li>
           <li><strong>Upload photo folder</strong> makes one slide per photo, in file name order. Empty slides are filled first, then new ones are added.</li>
           <li>Pick a wallpaper swatch to turn a slide into a text-only slide. <strong>Photo</strong> puts its photo back.</li>
           <li>The editor warns about photos used twice, and photos whose details say they were made with AI.</li>
@@ -394,6 +429,7 @@
       <section>
         <h3>Photos and text</h3>
         <ul>
+          <li>Drag the photo in the preview to move it. To crop in closer, pinch on a trackpad or touch screen, hold <kbd>Ctrl</kbd>/<kbd>⌘</kbd> and scroll over the photo, or use the <strong>Zoom</strong> slider (up to 400%). Double-click the photo to zoom back out. The download crops the same way.</li>
           <li>Drag a photo on the preview to change how it's cropped.</li>
           <li><strong>Hide all text</strong> hides the slide's words. Untick it to see and edit the text fields.</li>
           <li>Drag any text on the preview to move it. Double-click a piece to put it back, or use <strong>Reset text positions</strong>.</li>
