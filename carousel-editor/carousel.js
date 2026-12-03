@@ -2744,11 +2744,12 @@ if (guest) {
   // Only what a guest can do: save back through the link, review, and download
   ["nextcloud-open", "nextcloud-share", "export-to-nextcloud"].forEach((id) => document.getElementById(id).remove());
   document.getElementById("help-guest").hidden = false;
+  // Importing a file would replace the shared carousel wholesale, so guests don't get it
+  document.getElementById("import-project-button").remove();
   moveFileActionsToExportMenu([
     ["download-carousel", "Download slides", "PNGs to this computer"],
     ["export-project", "Download project file", "The carousel, photos included, as one file"]
   ]);
-  document.getElementById("import-project-button").remove();
   const file = document.getElementById("nextcloud-file");
   file.textContent = guest.name ? `${guest.title} · editing as ${guest.name}` : guest.title;
   file.title = "You're editing a carousel shared with you. Save sends your changes back to whoever shared it.";
