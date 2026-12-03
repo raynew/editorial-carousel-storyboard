@@ -93,7 +93,7 @@ docker exec nextcloud-aio-nextcloud chown -R www-data:www-data /var/www/html/cus
 docker exec -u www-data nextcloud-aio-nextcloud php occ app:enable carousel_editor
 ```
 
-To update, replace the folder the same way. Raise `<version>` in `appinfo/info.xml` for each release you install.
+To update, replace the folder the same way. Raise `<version>` in `appinfo/info.xml` for each release you install, then run `occ upgrade`. Nextcloud caches the app's routes by version, so a new route answers 405 until the version changes.
 
 To switch it off:
 

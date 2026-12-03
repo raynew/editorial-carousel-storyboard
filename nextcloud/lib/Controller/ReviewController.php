@@ -128,7 +128,8 @@ class ReviewController extends Controller {
 			}
 		}
 
-		$expected = trim($this->request->getHeader('If-Match'), " \t\"");
+		// The web server's compression may have added -zstd, -gzip or -br to the ETag the editor received
+		$expected = (string)preg_replace('/-(zstd|gzip|br|deflate)$/', '', trim($this->request->getHeader('If-Match'), " \t\"W/"));
 		if ($expected !== '' && $expected !== '*' && $expected !== $file->getEtag()) {
 			return new JSONResponse(['message' => 'The carousel was changed since you opened it.'], Http::STATUS_CONFLICT);
 		}

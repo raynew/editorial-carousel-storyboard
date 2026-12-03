@@ -35,7 +35,7 @@ Each item in the `slides` array is one card:
 | `backdrop` | Overlay: `none`, `dark`, `teal` |
 | `contrast` | Text colour: `standard`, `cream`, `gold`, `teal`, `blue` |
 | `hideText` | Hide all type on the card |
-| `hideBorder` | Hide the inner gold frame |
+| `hideBorder` | No inner border: **Border colour ▸ None**. `borderColor` is kept for when the border comes back. Changing Border colour sets both on every slide |
 | `isItalic` | Italicize headline and body |
 | `font` | Headline and body font key from `FONTS`: `playfair` (default), `franklin`, or a handwriting face: `caveat`, `dancing`, `homemade`, `kalam`, `marker`, `shadows` |
 | `frame` | Photo frame: `none` (default), `white`, `cream`, `black`, `gold`, `teal`, `blue`, or `custom` |

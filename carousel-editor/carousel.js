@@ -447,7 +447,6 @@ const fields = {
   backdrop: document.getElementById("backdrop-treatment"),
   contrast: document.getElementById("text-contrast"),
   hideText: document.getElementById("hide-text"),
-  hideBorder: document.getElementById("remove-border"),
   isItalic: document.getElementById("italic-toggle"),
   font: document.getElementById("text-font"),
   frame: document.getElementById("photo-frame"),
@@ -661,13 +660,13 @@ function fillEditor() {
   fields.backdrop.value = slide.backdrop || "none";
   fields.contrast.value = slide.contrast || "standard";
   fields.hideText.checked = !!slide.hideText;
-  fields.hideBorder.checked = !!slide.hideBorder;
   fields.isItalic.checked = !!slide.isItalic;
   fields.font.value = FONTS[slide.font] ? slide.font : "playfair";
   fields.frame.value = getFrameColor(slide) ? slide.frame : "none";
   if (/^#[0-9a-f]{6}$/i.test(slide.frameColor)) fields.frameColor.value = slide.frameColor;
   fields.frameColor.classList.toggle("hidden", fields.frame.value !== "custom");
-  fields.borderColor.value = BORDER_COLORS[slide.borderColor] ? slide.borderColor : "gold";
+  // "None" is stored as hideBorder, keeping the colour for when the border comes back
+  fields.borderColor.value = slide.hideBorder ? "none" : BORDER_COLORS[slide.borderColor] ? slide.borderColor : "gold";
   
   updatePhotoControls(slide);
   
@@ -950,17 +949,27 @@ function renderRail() {
     const thumbPosition = getPhotoPosition(slide);
     const thumbWallpaper = getWallpaperKey(slide);
     let bgStyle = thumbWallpaper ? `background-image: url(${getWallpaperThumb(thumbWallpaper)});` : slide.imageUrl ? `background-image: url(${slide.imageUrl}); background-position: ${thumbPosition.x}% ${thumbPosition.y}%;${photoBackgroundSize(slide, false, 0.8) ? ` background-size: ${photoBackgroundSize(slide, false, 0.8)};` : ""}` : `background: #0c3150;`;
-    let thumbText = slide.headline ? slide.headline.substring(0, 20) + "..." : slide.stage || "Slide " + (index + 1);
+    const thumbText = slide.headline || slide.stage || "Slide " + (index + 1);
     
     item.innerHTML = `<span class="thumb-photo fit-${thumbWallpaper ? "cover" : slide.imageFit}" style="${bgStyle}"></span>
-                      <span class="thumb-copy" style="background: rgba(255,250,240,0.85); color: #10191d;">
-                        <span class="thumb-title" style="font-family: ${getFont(slide).family.replace(/"/g, "'")};">${thumbText}</span>
+                      <span class="thumb-copy">
+                        <span class="thumb-title" style="font-family: ${getFont(slide).family.replace(/"/g, "'")};"></span>
                       </span>`;
+    item.querySelector(".thumb-title").textContent = thumbText;
+    // The photo's file name, always shown, so slides can be told apart at a glance. Text-only slides show none.
+    const fileNames = thumbWallpaper ? [] : [slide.imageUrl && slide.imageName, slide.layout === "stacked" && slide.imageUrl2 && slide.imageName2].filter(Boolean);
+    if (fileNames.length) {
+      const file = document.createElement("span");
+      file.className = "thumb-file";
+      file.textContent = fileNames.join(" + ");
+      item.querySelector(".thumb-copy").append(file);
+      item.title = fileNames.join("\n");
+    }
 
     const duplicateNames = duplicates.flat().filter((photo) => photo.index === index).map((photo) => photo.name);
     if (duplicateNames.length > 0) {
       item.classList.add("is-duplicate");
-      item.title = "Possible duplicate: " + duplicateNames.join(", ");
+      item.title = (item.title ? item.title + "\n" : "") + "Possible duplicate: " + duplicateNames.join(", ");
       item.insertAdjacentHTML("beforeend", `<span class="thumb-duplicate">Duplicate</span>`);
     }
 
@@ -1159,14 +1168,14 @@ function syncFromEditor() {
   slide.backdrop = fields.backdrop.value;
   slide.contrast = fields.contrast.value;
   slide.hideText = fields.hideText.checked;
-  slide.hideBorder = fields.hideBorder.checked;
   slide.isItalic = fields.isItalic.checked;
   slide.font = fields.font.value;
   slide.frame = fields.frame.value;
   // Kept even when another frame is chosen, so switching back to Custom brings the same colour back
   if (slide.frame === "custom" || slide.frameColor) slide.frameColor = fields.frameColor.value;
   fields.frameColor.classList.toggle("hidden", slide.frame !== "custom");
-  slide.borderColor = fields.borderColor.value;
+  slide.hideBorder = fields.borderColor.value === "none";
+  if (!slide.hideBorder) slide.borderColor = fields.borderColor.value;
   if (previousLayout !== "text-only" && slide.layout === "text-only") {
     slide.layout = previousLayout; // so applyWallpaper remembers the photo layout
     applyWallpaper(slide, WALLPAPERS[slide.wallpaper] ? slide.wallpaper : "paper");
@@ -1200,6 +1209,17 @@ document.getElementById('clear-text').addEventListener('click', () => {
 Object.values(fields).forEach(field => {
   field.addEventListener("input", syncFromEditor);
   field.addEventListener("change", syncFromEditor);
+});
+
+// The border is one look for the whole carousel: choosing a colour, or None, sets it on every slide
+fields.borderColor.addEventListener("change", () => {
+  const value = fields.borderColor.value;
+  slides.forEach((slide) => {
+    slide.hideBorder = value === "none";
+    if (value !== "none") slide.borderColor = value;
+  });
+  renderRail();
+  setMessage(value === "none" ? `Border removed from all ${slides.length} slides.` : `Border set to ${fields.borderColor.selectedOptions[0].textContent.toLowerCase()} on all ${slides.length} slides.`);
 });
 
 // AI METADATA CHECK
@@ -2165,6 +2185,13 @@ window.addEventListener("beforeunload", (e) => {
   if ((nextcloud || guest) && savedSnapshot !== null && savedSnapshot !== JSON.stringify(slides)) e.preventDefault();
 });
 
+// A file's version tag from a response. The web server's compression can add -zstd, -gzip or -br to it, which
+// Nextcloud wouldn't recognise when it comes back in If-Match.
+function etagOf(response) {
+  const tag = response.headers.get("ETag");
+  return tag ? tag.replace(/^W\//, "").replace(/-(zstd|gzip|br|deflate)"$/, '"') : null;
+}
+
 // Asked when a save finds the carousel was saved by someone else since it was opened here
 function askAboutConflict() {
   return askDialog({
@@ -2321,7 +2348,7 @@ async function saveToNextcloud({ askName = false } = {}) {
     saved = await dav("PUT", path, { body, headers: { "Content-Type": "application/json" } });
   }
   if (!saved.ok) throw new Error(`Couldn't save the carousel (${saved.status}).`);
-  nextcloud.etag = saved.headers.get("ETag");
+  nextcloud.etag = etagOf(saved);
   markSaved();
   nextcloud.file = path;
   showNextcloudFile();
@@ -2368,7 +2395,7 @@ async function loadFromNextcloud(path) {
   if (!response.ok) throw new Error(`Couldn't open the carousel (${response.status}).`);
   const opened = parseProject(await response.text());
   nextcloud.file = path;
-  nextcloud.etag = response.headers.get("ETag");
+  nextcloud.etag = etagOf(response);
   showNextcloudFile();
   replaceSlides(opened);
   markSaved();
@@ -2649,7 +2676,7 @@ async function loadGuestProject() {
   const response = await fetch(guest.projectUrl, { credentials: "same-origin", cache: "no-store" });
   if (!response.ok) throw new Error(response.status === 404 ? "This link isn't available any more. Ask whoever sent it for a new one." : `Couldn't open the carousel (${response.status}).`);
   const opened = parseProject(await response.text());
-  guest.etag = response.headers.get("ETag");
+  guest.etag = etagOf(response);
   replaceSlides(opened);
   markSaved();
   setMessage("");
@@ -2679,7 +2706,7 @@ async function guestSave() {
     const reason = response.status === 403 ? "This link no longer lets you edit." : response.status === 404 ? "This link isn't available any more." : (data && data.message) || `Nextcloud said no (${response.status}).`;
     throw new Error(`Couldn't save. ${reason}`);
   }
-  guest.etag = response.headers.get("ETag") || (data && data.etag ? `"${data.etag}"` : null);
+  guest.etag = data && data.etag ? `"${data.etag}"` : etagOf(response);
   markSaved();
   setMessage(`Saved "${guest.title}". Whoever shared it sees your changes.`);
 }

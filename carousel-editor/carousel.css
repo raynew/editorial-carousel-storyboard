@@ -296,8 +296,10 @@ textarea.field-control { min-height: 84px; resize: vertical; }
 .drop-line { position: absolute; z-index: 3; width: 4px; border-radius: 2px; background: #0c3150; pointer-events: none; }
 
 .thumb-photo { position: absolute; inset: 0; background-size: cover; background-position: center; }
-.thumb-copy { position: relative; z-index: 1; padding: 0.48rem; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
-.thumb-title { font-family: "Playfair Display", serif; font-size: 0.68rem; font-weight: 700; line-height: 1.02; pointer-events: none; }
+/* The slide's title and photo file name, on a dark band along the bottom, always shown */
+.thumb-copy { position: absolute; inset: auto 0 0 0; z-index: 1; display: grid; gap: 0.12rem; padding: 0.3rem 0.35rem 0.32rem; background: linear-gradient(180deg, rgba(7, 25, 38, 0.55), rgba(7, 25, 38, 0.88)); color: #fffaf0; text-align: left; pointer-events: none; }
+.thumb-title { overflow: hidden; font-family: "Playfair Display", serif; font-size: 0.62rem; font-weight: 700; line-height: 1.1; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.thumb-file { overflow: hidden; color: #f1d38a; font-size: 0.55rem; font-weight: 700; line-height: 1.15; white-space: nowrap; text-overflow: ellipsis; }
 .thumb-ai { position: absolute; top: 4px; left: 4px; z-index: 2; padding: 2px 6px; border-radius: 4px; background: #c98a12; color: #10191d; font-size: 0.58rem; font-weight: 800; pointer-events: none; }
 .thumb-ai.below-duplicate { top: 22px; }
 .ai-warning { margin-top: 0.35rem; padding: 0.35rem 0.5rem; border-radius: 0.375rem; background: #fbe9c2; color: #7a5410; font-size: 0.75rem; font-weight: 700; }

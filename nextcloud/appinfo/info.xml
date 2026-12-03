@@ -6,7 +6,7 @@
 	<summary>Design Instagram portrait carousels and share them for review</summary>
 	<description><![CDATA[The editorial carousel editor inside Nextcloud. Carousels are saved as files in your Carousels folder, and a review link shows a finished deck read-only to anyone you send it to.]]></description>
 	<!-- Bump with every release you install, or Nextcloud won't run the update. -->
-	<version>0.1.0</version>
+	<version>0.2.0</version>
 	<licence>agpl</licence>
 	<author>King Kind</author>
 	<namespace>CarouselEditor</namespace>
