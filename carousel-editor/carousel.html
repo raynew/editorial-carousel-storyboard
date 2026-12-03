@@ -25,7 +25,7 @@
           <span id="nextcloud-file" class="max-w-[16rem] truncate text-xs font-bold text-[#d9e3de]" aria-live="polite">Not saved yet</span>
           <button type="button" id="nextcloud-open" class="action-button btn-outline-light" title="Your saved carousels and their review links">Carousels</button>
           <button type="button" id="nextcloud-save" class="action-button btn-outline-light" title="Save this carousel to your Carousels folder">Save</button>
-          <button type="button" id="nextcloud-share" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]" title="Save, then get a link that shows the deck read-only">Get review link</button>
+          <button type="button" id="nextcloud-share" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]" title="Save, then get a view-only link, or a link that lets someone edit">Share</button>
           <details id="export-menu" class="export-menu">
             <summary class="action-button final-action" title="The last step: save the finished slides as PNGs">
               <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
@@ -375,9 +375,10 @@
         <ul>
           <li><strong>Save</strong> keeps the carousel in your Carousels folder in Nextcloud Files. The first save asks for a name. <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd> saves too.</li>
           <li><strong>Carousels</strong> lists everything you've saved, newest first, with each carousel's review links. Open one from there.</li>
-          <li><strong>Get review link</strong> saves, then gives you a link that shows the deck read-only. Anyone with it can see it without signing in, and it always shows the last saved version.</li>
+          <li><strong>Share</strong> saves, then gives you a <strong>view-only</strong> link: anyone with it sees the deck read-only, without signing in, always the last saved version.</li>
+          <li>To let someone edit, use <strong>Share ▸ Let someone edit</strong>: type their name and press <strong>Make edit link</strong>. When they save, your carousel changes too. If you both edit at once, whoever saves second is asked which version to keep.</li>
           <li>To send separate links to different people, use <strong>+ New link</strong> under a carousel in Carousels. Give it a label (e.g. "For Jane") and, if you like, an expiry date.</li>
-          <li>Choose <strong>Can edit</strong> to let someone change the carousel without signing in. Give the link their name. When they save, your carousel changes too, and the link always opens the latest version. If you both edit at once, whoever saves second is asked which version to keep.</li>
+          <li>In Carousels, <strong>+ New link</strong> can also make an edit link (choose <strong>Can edit</strong>), with an expiry date if you like.</li>
           <li><strong>Remove</strong> next to a link stops it working straight away. Links can also be managed from the file's sharing settings in Files.</li>
           <li>Links with a password don't work as review links yet.</li>
         </ul>

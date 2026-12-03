@@ -13,25 +13,25 @@ The editor is the same one as in `carousel-editor/`. In Nextcloud it gets more b
 | **Carousels** | Lists your saved carousels, newest first, each with its links. Open a carousel, or copy, view, add and remove its links |
 | **Save** | Saves to `/Carousels/<name>.carousel.json`. The first save asks for a name. Ctrl/⌘+S also saves |
 | **Export slides** | The final step, so it is the boldest button. **Save slides to Nextcloud**: saves, then puts every slide as a 2160 × 2700 PNG in `/Carousels/<name>/` (`slide-01.png` …). Exporting again replaces them and moves slides beyond the current count to the trash. Also **Download slides** (PNGs to this computer), **Download project file** and **Import a project file** |
-| **Get review link** | Saves, then gives the carousel's general review link, `https://<your cloud>/apps/carousel_editor/s/<token>`. Anyone with it sees the deck in review mode |
+| **Share** | Saves, then shows the carousel's general view-only review link, `https://<your cloud>/apps/carousel_editor/s/<token>`, and **Let someone edit**: type a name and **Make edit link** |
 | **?** | Help: every usage tip, including these |
 
 ### Review links
 
 Each carousel can have several links, for example one per client. In **Carousels**, **+ New link** makes one: **Can view** (a review link) or **Can edit**, with a label ("For Jane") and an optional expiry date. Each link shows its label, whether it can edit, when it was made and when it expires, with **Copy**, **View** and **Remove**. Remove asks first, then stops the link working straight away.
 
-**Get review link** always gives the carousel's general link: the one without a label. It never hands out a link made for a particular person. If there isn't a general link, it makes one.
+**Share** always shows the carousel's general view-only link: the one without a label. It never hands out a link made for a particular person. If there isn't a general link, it makes one.
 
 A review link is an ordinary Nextcloud public link share of the project file, read-only. So:
 
 - It always shows the **last saved** version.
 - The list in **Carousels** is read from Nextcloud's shares, so it matches Files: links removed or changed in the file's sharing settings show the same here. A removed link shows "This review link isn't available".
 - Expiry dates set on the share in Files work as usual.
-- **Password-protected links aren't supported yet.** A review link for a share with a password shows a message asking for one without. If your server requires passwords on public links, Get review link reports Nextcloud's error.
+- **Password-protected links aren't supported yet.** A review link for a share with a password shows a message asking for one without. If your server requires passwords on public links, Share reports Nextcloud's error.
 
 ### Edit links
 
-A **Can edit** link opens the editor instead of review mode, for anyone with the link, without signing in. It needs a name: the label, shown to the guest as "editing as Jane".
+Make one from **Share ▸ Let someone edit** (type their name, then **Make edit link**) or from **Carousels ▸ + New link ▸ Can edit** (which also takes an expiry date). A **Can edit** link opens the editor instead of review mode, for anyone with the link, without signing in. It needs a name: the label, shown to the guest as "editing as Jane".
 
 - The guest's **Save** writes straight into your carousel file, so you see their changes in Carousels, and every link to it shows the latest version. Nextcloud keeps the earlier versions (Files ▸ the file ▸ Versions).
 - A guest can also use review mode and download the slides as PNGs or the project file. They can't see your other carousels, make links or save to your Files anywhere else.

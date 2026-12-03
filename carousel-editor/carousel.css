@@ -593,3 +593,11 @@ body.is-reviewing > :not(#review-mode) { display: none !important; }
   .wide-label { display: none; }
   #inline-previous, #inline-next, #download-selected-slide { min-width: 2.75rem; padding-inline: 0.8rem; }
 }
+
+/* Share dialog */
+.nc-share-section + .nc-share-section { margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+.nc-share-section h3 { margin: 0 0 0.35rem; color: var(--teal); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
+.nc-share-section > p { margin: 0 0 0.6rem; }
+.nc-share-section .nc-notice { margin-top: 0.6rem; }
+.nc-link-row .action-button { padding: 0.55rem 0.85rem; font-size: 0.74rem; white-space: nowrap; }
+.nc-share-footnote { margin-top: 1rem; color: var(--muted); font-size: 0.78rem; }

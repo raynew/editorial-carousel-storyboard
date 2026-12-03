@@ -2554,13 +2554,12 @@ function renderLibrary(container, files, links, notice = "") {
           labelInput.reportValidity();
           return;
         }
-        const params = { path, shareType: "3", permissions: edit ? "3" : "1", label: name };
-        if (dateInput.value) params.expireDate = dateInput.value;
-        const share = await ocs("POST", params);
-        // Nextcloud quietly drops edit permission when public editing is turned off
-        if (edit && !(share.permissions & 2)) {
-          await ocs("DELETE", {}, "/" + encodeURIComponent(share.id));
-          throw new Error("Nextcloud wouldn't make an editable link. An admin may have turned off editing through public links (\"Allow public uploads\" in Sharing settings).");
+        if (edit) {
+          await createEditLink(path, name, dateInput.value);
+        } else {
+          const params = { path, shareType: "3", permissions: "1", label: name };
+          if (dateInput.value) params.expireDate = dateInput.value;
+          await ocs("POST", params);
         }
         await refresh(edit
           ? `Created an edit link for ${name}. Anyone with it can change this carousel, so send it only to them.`
@@ -2580,37 +2579,104 @@ function renderLibrary(container, files, links, notice = "") {
   container.replaceChildren(...parts);
 }
 
-// Saves, then finds or makes a read-only public link to the file and shows the review link for it
+// Makes a link that lets the named person edit the carousel. Nextcloud quietly drops edit permission when public
+// editing is turned off, so that case is undone and reported.
+async function createEditLink(path, name, expireDate = "") {
+  const params = { path, shareType: "3", permissions: "3", label: name };
+  if (expireDate) params.expireDate = expireDate;
+  const share = await ocs("POST", params);
+  if (!(share.permissions & 2)) {
+    await ocs("DELETE", {}, "/" + encodeURIComponent(share.id));
+    throw new Error("Nextcloud wouldn't make an editable link. An admin may have turned off editing through public links (\"Allow public uploads\" in Sharing settings).");
+  }
+  return share;
+}
+
+// A read-only box holding a link, with Copy and Open
+function linkRow(link, label) {
+  const row = el("div", "nc-link-row");
+  const input = el("input", "field-control");
+  input.readOnly = true;
+  input.value = link;
+  input.setAttribute("aria-label", label);
+  const open = el("a", "action-button border border-[#0c3150]/30 text-[#0c3150] bg-white hover:bg-[#f7f0df]", "Open");
+  open.href = link;
+  open.target = "_blank";
+  open.rel = "noopener";
+  row.append(input, copyButton(link, input), open);
+  return row;
+}
+
+// SHARE: saves, then shows the general view-only review link (finding or making it), and offers an edit link
+// for a named person
 async function getReviewLink() {
   if (!(await saveToNextcloud())) return;
   setMessage("Getting the review link…");
-  const shares = await ocs("GET", { path: nextcloud.file, reshares: "false" });
+  const path = nextcloud.file;
+  const shares = await ocs("GET", { path, reshares: "false" });
   const now = new Date();
-  // The general link: no label, so it isn't one made for a particular person; no password; not expired
+  // The general link: view only, no label (so not one made for a particular person), no password, not expired
   let share = shares.find((s) => s.share_type === 3 && !(s.permissions & 2) && !s.label && !s.password && !(s.expiration && new Date(s.expiration.replace(" ", "T")) < now));
-  if (!share) share = await ocs("POST", { path: nextcloud.file, shareType: "3", permissions: "1" });
-  const link = nextcloud.reviewUrl.replace("__TOKEN__", encodeURIComponent(share.token));
+  if (!share) share = await ocs("POST", { path, shareType: "3", permissions: "1" });
   setMessage("");
 
-  const row = document.createElement("div");
-  row.className = "nc-link-row";
-  const input = document.createElement("input");
-  input.className = "field-control";
-  input.readOnly = true;
-  input.value = link;
-  input.setAttribute("aria-label", "Review link");
-  const copy = copyButton(link, input);
-  row.append(input, copy);
-  const choice = await askDialog({
-    title: "Review link",
-    body: [
-      paragraph("Anyone with this link can see the carousel, read-only, without signing in. It always shows the last saved version."),
-      row,
-      paragraph("To make links for particular people, with a label or expiry date, links that let someone edit, or to remove links, use Carousels.")
-    ],
-    actions: [{ label: "Done", value: "done", primary: true }, { label: "Open it", value: "open" }]
+  const view = el("section", "nc-share-section");
+  view.append(
+    el("h3", "", "View only"),
+    paragraph("Anyone with this link sees the carousel read-only, without signing in. It always shows the last saved version."),
+    linkRow(reviewLinkFor(share), "Review link")
+  );
+
+  const edit = el("section", "nc-share-section");
+  const form = el("div", "nc-link-row");
+  const nameInput = el("input", "field-control");
+  nameInput.placeholder = "Their name, e.g. Jane";
+  nameInput.maxLength = 120;
+  nameInput.setAttribute("aria-label", "Name of the person who'll edit");
+  const make = el("button", "action-button bg-[#1e8885] text-white hover:bg-[#176e6b]", "Make edit link");
+  make.type = "button";
+  const status = el("p", "nc-notice");
+  status.hidden = true;
+  make.addEventListener("click", async () => {
+    const name = nameInput.value.trim();
+    if (!name) {
+      status.hidden = false;
+      status.className = "nc-notice is-error";
+      status.textContent = "Type their name first. It's shown to them while they edit, and in Carousels.";
+      nameInput.focus();
+      return;
+    }
+    make.disabled = true;
+    try {
+      const editShare = await createEditLink(path, name);
+      form.replaceWith(linkRow(reviewLinkFor(editShare), `Edit link for ${name}`));
+      status.hidden = false;
+      status.className = "nc-notice";
+      status.textContent = `Made an edit link for ${name}. Anyone with it can change this carousel, so send it only to them. Remove it in Carousels when they're done.`;
+    } catch (err) {
+      console.error(err);
+      make.disabled = false;
+      status.hidden = false;
+      status.className = "nc-notice is-error";
+      status.textContent = "Error: " + err.message;
+    }
   });
-  if (choice === "open") window.open(link, "_blank", "noopener");
+  // Enter makes the link instead of closing the dialog
+  nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); make.click(); } });
+  form.append(nameInput, make);
+  edit.append(
+    el("h3", "", "Let someone edit"),
+    paragraph("Makes a link for one person that opens the editor. When they save, your carousel changes too."),
+    form,
+    status
+  );
+
+  await askDialog({
+    title: "Share \u201c" + projectName(path) + "\u201d",
+    body: [view, edit, el("p", "nc-share-footnote", "All links, with labels, expiry dates and Remove, are in Carousels.")],
+    actions: [{ label: "Done", value: "done", primary: true }],
+    wide: true
+  });
 }
 
 // EXPORT MENU (Nextcloud): closes after a choice, a click elsewhere or Esc
