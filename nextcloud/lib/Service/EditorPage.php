@@ -27,7 +27,8 @@ class EditorPage {
 	 * @param array<string, string> $data Becomes data-<key>="<value>" on <html>
 	 */
 	public function render(array $data): DataDisplayResponse {
-		$path = $this->appManager->getAppPath(Application::APP_ID) . '/editor/carousel.html';
+		$editorDir = $this->appManager->getAppPath(Application::APP_ID) . '/editor';
+		$path = $editorDir . '/carousel.html';
 		$html = file_get_contents($path);
 		if ($html === false) {
 			throw new \RuntimeException('The editor page is missing from the app: ' . $path);
@@ -42,10 +43,16 @@ class EditorPage {
 		$version = 'v' . $this->appManager->getAppVersion(Application::APP_ID);
 
 		$html = $this->replaceOnce('<html lang="en">', '<html lang="en"' . $attributes . '>', $html);
-		// Relative href/src on <link> and <script> (not data:, https:, / or #) point into the app folder
+		// Relative href/src on <link> and <script> (not data:, https:, / or #) point into the app folder. Nextcloud
+		// lets browsers cache app files for a long time, so each link carries the file's change time: a new
+		// version of the app is picked up on the next page load.
 		$html = (string)preg_replace_callback(
-			'/(<(?:link|script)\b[^>]*?\s(?:href|src)=")(?![a-z][a-z0-9+.-]*:|\/|#)([^"]+)"/i',
-			static fn (array $m): string => $m[1] . htmlspecialchars($base, ENT_QUOTES | ENT_HTML5) . $m[2] . '"',
+			'/(<(?:link|script)\b[^>]*?\s(?:href|src)=")(?![a-z][a-z0-9+.-]*:|\/|#)([^"?]+)"/i',
+			static function (array $m) use ($base, $editorDir): string {
+				$changed = @filemtime($editorDir . '/' . $m[2]);
+				$url = $base . $m[2] . ($changed === false ? '' : '?v=' . $changed);
+				return $m[1] . htmlspecialchars($url, ENT_QUOTES | ENT_HTML5) . '"';
+			},
 			$html,
 		);
 		$nonce = $this->scriptNonce();

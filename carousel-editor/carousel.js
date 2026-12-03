@@ -1887,6 +1887,15 @@ reviewCard.addEventListener("pointerup", (e) => {
 });
 reviewCard.addEventListener("pointercancel", () => { reviewSwipe = null; });
 
+// HELP: the ? button, or the ? key outside text fields
+const helpDialog = document.getElementById("help-dialog");
+document.getElementById("open-help").addEventListener("click", () => helpDialog.showModal());
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "?" || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target) || document.querySelector("dialog[open]")) return;
+  e.preventDefault();
+  helpDialog.showModal();
+});
+
 // NEXTCLOUD APP. When the Nextcloud app serves this page, <html> carries its settings as data- attributes:
 // data-host="nextcloud" for the editor, or "nextcloud-review" for a review link. On GitHub Pages there are none
 // and none of this runs.
@@ -2273,6 +2282,7 @@ function nextcloudAction(action) {
 if (nextcloud) {
   const bar = document.getElementById("nextcloud-bar");
   bar.classList.replace("hidden", "flex");
+  document.getElementById("help-nextcloud").hidden = false;
   document.getElementById("nextcloud-open").addEventListener("click", nextcloudAction(openLibrary));
   document.getElementById("nextcloud-save").addEventListener("click", nextcloudAction(() => saveToNextcloud()));
   document.getElementById("nextcloud-share").addEventListener("click", nextcloudAction(getReviewLink));
@@ -2308,47 +2318,6 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 });
 
-/* Documentation for using this tool */
-const documentation = document.createElement('div');
-documentation.innerHTML = `
-  <style>
-    #tool-docs {
-      background: #f0f0f0;
-      border-top: 1px solid #ccc;
-      padding: 15px;
-      margin-top: 20px;
-      font-size: 14px;
-      line-height: 1.5;
-    }
-    #tool-docs h3 {
-      margin-top: 0;
-      color: #333;
-    }
-    #tool-docs ul {
-      margin: 10px 0;
-      padding-left: 20px;
-    }
-    #tool-docs li {
-      margin-bottom: 5px;
-    }
-    #tool-docs code {
-      background: #e8e8e8;
-      padding: 2px 4px;
-      border-radius: 3px;
-    }
-  </style>
-  <div id="tool-docs">
-    <h3>How to Use This Carousel Tool</h3>
-    <ul>
-      <li><strong>Navigation:</strong> Use the arrow buttons or keyboard arrows to move between slides</li>
-      <li><strong>Download Individual Slide:</strong> Click "Download Selected Slide" to download only the currently displayed slide</li>
-      <li><strong>Download All Slides:</strong> Click "Download Carousel" to download all slides as PNG files</li>
-      <li><strong>Replacing Existing Files:</strong> When downloading the full carousel, you'll need to manually delete old versions first before using new ones</li>
-      <li><strong>File Naming:</strong> Slides are saved as "carousel-slide-01.png", "carousel-slide-02.png", etc.</li>
-    </ul>
-  </div>
-`;
-document.body.appendChild(documentation);
 
 // Version label: the deploy workflow fills in the version and build; opened locally it reads "dev"
 (() => {

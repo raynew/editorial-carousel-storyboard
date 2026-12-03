@@ -25,6 +25,7 @@
           <button type="button" id="nextcloud-share" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]" title="Save, then get a link that shows the deck read-only">Get review link</button>
         </div>
         <p class="hidden sm:block text-[#c89834] text-xs uppercase tracking-[0.18em] font-extrabold">Instagram portrait 4 : 5</p>
+        <button type="button" id="open-help" class="help-button" aria-label="Help: how to use the editor" title="Help (?)">?</button>
         <button type="button" id="open-review" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]" title="See the deck the way a reviewer will: read-only, one slide at a time">Review mode</button>
       </div>
     </div>
@@ -59,7 +60,6 @@
               📁 Upload photo folder
               <input type="file" id="folder-upload" webkitdirectory multiple class="hidden">
             </label>
-            <p class="mt-2 text-xs text-[#d9e3de]">One slide per photo, in file name order.</p>
           </div>
 
           <div class="mt-4">
@@ -153,7 +153,6 @@
           <input type="checkbox" id="hide-text" class="w-4 h-4 accent-[#1e8885]">
           Hide all text
         </label>
-        <p class="text-xs text-[#617078]">Untick to show this slide's text fields.</p>
       </section>
 
       <div id="rail-slot-editor"></div>
@@ -200,7 +199,6 @@
           </div>
           <button type="button" id="reset-text-positions" class="action-button border border-[#0c3150]/30 text-[#0c3150] bg-white hover:bg-[#f7f0df]">Reset text positions</button>
         </div>
-        <p class="mt-2 text-xs text-[#617078]">Drag any text on the preview to move it. Double-click a piece to put it back.</p>
 
         <div class="mt-4 flex items-center justify-between">
           <div>
@@ -323,7 +321,6 @@
           <button type="button" id="clear-selection" class="text-xs font-bold text-[#0c3150] hover:underline px-2 py-1">Clear</button>
           <button type="button" id="delete-selected" class="text-xs font-bold text-white bg-[#9d382f] hover:bg-[#b65045] rounded-md px-3 py-1.5">Delete selected</button>
         </div>
-        <p class="text-xs text-[#617078]">Tick slides or Ctrl/⌘-click to select several. Shift-click selects a range. Arrow keys move between slides, Delete removes.</p>
       </section>
     </aside>
   </div>
@@ -356,6 +353,76 @@
   </div>
   <div id="review-dots" class="review-dots" role="group" aria-label="Slides"></div>
 </div>
+
+<!-- Help: every usage tip in one place. Opened by the ? button or the ? key. -->
+<dialog id="help-dialog" class="nc-dialog nc-dialog-wide help-dialog" aria-labelledby="help-title">
+  <form method="dialog">
+    <div class="help-head">
+      <h2 id="help-title" class="display-serif">How to use the editor</h2>
+      <button class="help-close" value="" aria-label="Close help">×</button>
+    </div>
+    <div class="help-body">
+      <section id="help-nextcloud" hidden>
+        <h3>Saving and sharing in Nextcloud</h3>
+        <ul>
+          <li><strong>Save</strong> keeps the carousel in your Carousels folder in Nextcloud Files. The first save asks for a name. <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd> saves too.</li>
+          <li><strong>Carousels</strong> lists everything you've saved, newest first, with each carousel's review links. Open one from there.</li>
+          <li><strong>Get review link</strong> saves, then gives you a link that shows the deck read-only. Anyone with it can see it without signing in, and it always shows the last saved version.</li>
+          <li>To send separate links to different people, use <strong>+ New review link</strong> under a carousel in Carousels. Give it a label (e.g. "For Jane") and, if you like, an expiry date.</li>
+          <li><strong>Remove</strong> next to a link stops it working straight away. Links can also be managed from the file's sharing settings in Files.</li>
+          <li>Links with a password don't work as review links yet.</li>
+        </ul>
+      </section>
+      <section>
+        <h3>Slides</h3>
+        <ul>
+          <li><strong>Add slide</strong> adds a slide at the end. <strong>Add text slide</strong> adds a text-only slide after the open one, on the same wallpaper. <strong>Duplicate</strong> copies the open slide.</li>
+          <li><strong>Upload photo folder</strong> makes one slide per photo, in file name order. Empty slides are filled first, then new ones are added.</li>
+          <li>Pick a wallpaper swatch to turn a slide into a text-only slide. <strong>Photo</strong> puts its photo back.</li>
+          <li>The editor warns about photos used twice, and photos whose details say they were made with AI.</li>
+        </ul>
+      </section>
+      <section>
+        <h3>Photos and text</h3>
+        <ul>
+          <li>Drag a photo on the preview to change how it's cropped.</li>
+          <li><strong>Hide all text</strong> hides the slide's words. Untick it to see and edit the text fields.</li>
+          <li>Drag any text on the preview to move it. Double-click a piece to put it back, or use <strong>Reset text positions</strong>.</li>
+        </ul>
+      </section>
+      <section>
+        <h3>Slide sequence</h3>
+        <ul>
+          <li>Click a thumbnail to open that slide. Drag thumbnails to reorder them.</li>
+          <li>Tick slides, or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>-click, to select several. <kbd>Shift</kbd>-click selects a range. <strong>Delete selected</strong> removes them.</li>
+        </ul>
+      </section>
+      <section>
+        <h3>Keyboard</h3>
+        <ul>
+          <li><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> move between slides. Add <kbd>Shift</kbd> to select as you go.</li>
+          <li><kbd>Delete</kbd> or <kbd>Backspace</kbd> removes the selected slides, or the open one. <kbd>Esc</kbd> clears the selection.</li>
+          <li><kbd>?</kbd> opens this help.</li>
+        </ul>
+      </section>
+      <section>
+        <h3>Review mode</h3>
+        <ul>
+          <li><strong>Review mode</strong> shows the deck the way a reviewer sees it: one slide at a time, nothing to edit.</li>
+          <li>Move with the arrows, the dots, <kbd>←</kbd> <kbd>→</kbd> (<kbd>Home</kbd> and <kbd>End</kbd> jump to the ends), or by swiping. <kbd>Esc</kbd> goes back to the editor.</li>
+        </ul>
+      </section>
+      <section>
+        <h3>Exporting and backups</h3>
+        <ul>
+          <li><strong>Download Carousel</strong> saves every slide as a 2160 × 2700 PNG, named <code>carousel-slide-01.png</code>, <code>carousel-slide-02.png</code> and so on. Delete old copies first, or your browser adds a number to the new ones. Allow multiple downloads if it asks.</li>
+          <li><strong>Download Selected Slide</strong> saves just the open slide.</li>
+          <li><strong>Save Project</strong> downloads the whole carousel, photos included, as a file. <strong>Load Project</strong> opens one again.</li>
+        </ul>
+      </section>
+    </div>
+  </form>
+</dialog>
 
 <!-- Nextcloud app: the Open, Save and review link dialogs. Buttons close it with their value. -->
 <dialog id="nextcloud-dialog" class="nc-dialog" aria-labelledby="nextcloud-dialog-title">
