@@ -10,15 +10,21 @@ The editor is the same one as on GitHub Pages. In Nextcloud it gets three more b
 
 | Button | What it does |
 | --- | --- |
-| **Open** | Lists the carousels in your `/Carousels` folder, newest first, and opens the one you pick |
+| **Carousels** | Lists your saved carousels, newest first, each with its review links. Open a carousel, or copy, view, add and remove its links |
 | **Save** | Saves to `/Carousels/<name>.carousel.json`. The first save asks for a name. Ctrl/⌘+S also saves |
-| **Get review link** | Saves, then gives a link like `https://<your cloud>/apps/carousel_editor/s/<token>`. Anyone with it sees the deck in review mode |
+| **Get review link** | Saves, then gives the carousel's general review link, `https://<your cloud>/apps/carousel_editor/s/<token>`. Anyone with it sees the deck in review mode |
+| **?** | Help: every usage tip, including these |
+
+### Review links
+
+Each carousel can have several review links, for example one per client. In **Carousels**, **+ New review link** makes one with an optional label ("For Jane") and expiry date. Each link shows its label, when it was made and when it expires, with **Copy**, **View** and **Remove**. Remove asks first, then stops the link working straight away.
+
+**Get review link** always gives the carousel's general link: the one without a label. It never hands out a link made for a particular person. If there isn't a general link, it makes one.
 
 A review link is an ordinary Nextcloud public link share of the project file, read-only. So:
 
 - It always shows the **last saved** version.
-- Pressing **Get review link** again gives the same link; it doesn't make another.
-- To stop sharing, remove the public link in the file's sharing settings in Files. The review link then shows "This review link isn't available".
+- The list in **Carousels** is read from Nextcloud's shares, so it matches Files: links removed or changed in the file's sharing settings show the same here. A removed link shows "This review link isn't available".
 - Expiry dates set on the share in Files work as usual.
 - **Password-protected links aren't supported yet.** A review link for a share with a password shows a message asking for one without. If your server requires passwords on public links, Get review link reports Nextcloud's error.
 
@@ -38,6 +44,7 @@ Project files are plain JSON, the same format as **Save Project** on GitHub Page
 - `EditorPage` adds the settings as `data-` attributes on `<html>`; `carousel.js` turns on its Nextcloud buttons when it sees `data-host="nextcloud"`, and opens review mode for `data-host="nextcloud-review"`.
 - Nextcloud's security policy forbids `<base>` and only runs scripts carrying its per-request nonce. `EditorPage` rewrites the page's relative links to the app's web path and adds the nonce. Nextcloud has no public API for the nonce, so it reads it from `OC\Security\CSP\ContentSecurityPolicyNonceManager`, as Nextcloud's own `app_api` does. **If a Nextcloud update moves that class, the editor shows but its buttons do nothing**: look there first.
 - Saving and opening use WebDAV; review links use the files_sharing OCS API, both with the request token of the Nextcloud page around the frame.
+- Nextcloud lets browsers cache app files for a long time, so `EditorPage` adds each file's change time to its link (`carousel.js?v=…`). A newly installed version is picked up on the next page load.
 
 ## Build
 

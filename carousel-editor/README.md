@@ -98,6 +98,10 @@ The textures (cream paper, watercolour wash, riso glow, gold-vein marble, terraz
 
 Drag any text piece on the preview to move it. It can't be dragged off the card. Double-click a piece, or use **Reset text positions**, to put it back. Offsets are stored per slide in `textOffsets` and applied to the export.
 
+### Help
+
+The **?** button in the header, or the **?** key outside text fields, opens a help dialog (`#help-dialog` in `carousel.html`) with every usage tip in one place. When you add or change a feature, update its tip there. The Saving and sharing section only shows in the Nextcloud app.
+
 ### Review mode
 
 A read-only view of the deck for people giving feedback: one slide at a time, filling the window, with no editing controls. Move between slides with the arrow buttons, the dots, the ← / → keys (Home and End jump to the ends), or by swiping on the card. On phones the arrow buttons are hidden and you swipe.
