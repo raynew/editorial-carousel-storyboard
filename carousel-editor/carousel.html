@@ -319,6 +319,8 @@
             <input type="file" id="folder-upload" webkitdirectory multiple class="hidden">
           </label>
           <span class="slide-actions-gap" aria-hidden="true"></span>
+          <button type="button" id="shuffle-slides" class="action-button btn-outline" title="Puts the slides in a random order. With slides ticked, only those swap places.">⇄ Shuffle</button>
+          <button type="button" id="undo-shuffle" class="action-button btn-outline" hidden>↶ Undo shuffle</button>
           <button type="button" id="duplicate-slide" class="action-button btn-outline">Duplicate</button>
           <button type="button" id="delete-slide" class="action-button btn-outline-danger">Delete</button>
         </div>
@@ -390,6 +392,7 @@
         <h3>Slides</h3>
         <ul>
           <li>The buttons under the slides add and remove them. <strong>＋ Slide</strong> adds a blank slide at the end. <strong>＋ Text slide</strong> adds a text-only slide after the open one, on the same wallpaper. <strong>Duplicate</strong> copies the open slide.</li>
+          <li><strong>⇄ Shuffle</strong> puts the slides in a random order. Tick some slides first to shuffle just those, in their places. <strong>↶ Undo shuffle</strong> puts the order back.</li>
           <li><strong>＋ Photo slides</strong> adds a slide after the open one with the photo in it, in the open slide's style. Pick several photos to add a slide for each.</li>
           <li><strong>Replace photo</strong> swaps the photo on the open slide (it reads <strong>Add photo</strong> when there isn't one).</li>
           <li><strong>＋ Photo folder</strong> makes one slide per photo, in file name order. Empty slides are filled first, then new ones are added.</li>

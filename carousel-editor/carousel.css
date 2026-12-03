@@ -601,3 +601,4 @@ body.is-reviewing > :not(#review-mode) { display: none !important; }
 .nc-share-section .nc-notice { margin-top: 0.6rem; }
 .nc-link-row .action-button { padding: 0.55rem 0.85rem; font-size: 0.74rem; white-space: nowrap; }
 .nc-share-footnote { margin-top: 1rem; color: var(--muted); font-size: 0.78rem; }
+.action-button[hidden] { display: none; }

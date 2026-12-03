@@ -1639,6 +1639,51 @@ document.getElementById("add-slide").addEventListener("click", () => {
   updateInterface();
 });
 
+// SHUFFLE: a random order for all the slides, or, with slides ticked, for just those in their places.
+// The open slide stays open wherever it lands. Undo puts back the order from before, while the slides are the same.
+let orderBeforeShuffle = null;
+const undoShuffleButton = document.getElementById("undo-shuffle");
+function forgetShuffle() {
+  orderBeforeShuffle = null;
+  undoShuffleButton.hidden = true;
+}
+
+document.getElementById("shuffle-slides").addEventListener("click", () => {
+  const picked = selectedSlides.size >= 2 ? slides.filter((slide) => selectedSlides.has(slide)) : slides.slice();
+  if (picked.length < 2) return setMessage("Add another slide to shuffle.");
+  const positions = slides.map((slide, index) => selectedSlides.size >= 2 && !selectedSlides.has(slide) ? -1 : index).filter((index) => index >= 0);
+  const before = slides.slice();
+  const shuffled = picked.slice();
+  // Fisher-Yates, again if it happens to come out unchanged
+  do {
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+  } while (shuffled.every((slide, i) => slide === picked[i]));
+  const activeSlide = slides[activeIndex];
+  positions.forEach((position, i) => { slides[position] = shuffled[i]; });
+  activeIndex = slides.indexOf(activeSlide);
+  updateInterface();
+  orderBeforeShuffle = before;
+  undoShuffleButton.hidden = false;
+  setMessage(selectedSlides.size >= 2 ? `Shuffled the ${picked.length} ticked slides.` : `Shuffled all ${picked.length} slides.`);
+});
+
+undoShuffleButton.addEventListener("click", () => {
+  // Only while it's the same slides; anything added or deleted since makes the old order meaningless
+  if (!orderBeforeShuffle || orderBeforeShuffle.length !== slides.length || !orderBeforeShuffle.every((slide) => slides.includes(slide))) {
+    forgetShuffle();
+    return setMessage("Slides have been added or deleted since the shuffle, so it can't be undone.");
+  }
+  const activeSlide = slides[activeIndex];
+  slides.splice(0, slides.length, ...orderBeforeShuffle);
+  activeIndex = slides.indexOf(activeSlide);
+  forgetShuffle();
+  updateInterface();
+  setMessage("Put the slides back in their order from before the shuffle.");
+});
+
 document.getElementById("duplicate-slide").addEventListener("click", () => {
   const duplicate = { ...slides[activeIndex], headline: slides[activeIndex].headline ? slides[activeIndex].headline + " (copy)" : "" };
   slides.splice(activeIndex + 1, 0, duplicate);
