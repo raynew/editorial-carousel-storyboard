@@ -511,8 +511,17 @@ function normalizeNumbers() {
   });
 }
 
+// Status messages show under the editor and, because the buttons that report back are often far from there,
+// in a toast at the bottom of the window. Messages ending in "…" are progress and stay until the next one.
+let toastTimer = null;
 function setMessage(message) {
   document.getElementById("editor-message").textContent = message;
+  const toast = document.getElementById("toast");
+  clearTimeout(toastTimer);
+  toast.textContent = message;
+  toast.classList.toggle("is-visible", !!message);
+  toast.classList.toggle("is-error", /^(error|couldn't|download failed)/i.test(message));
+  if (message && !message.endsWith("…")) toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 6000);
 }
 
 function updatePhotoControls(slide) {
@@ -1231,17 +1240,47 @@ document.getElementById('folder-upload').addEventListener('change', async functi
   setMessage(`Loaded ${files.length} photos.` + (flagged ? ` Warning: ${flagged} ${flagged === 1 ? "has" : "have"} metadata saying generative AI was used.` : ""));
 });
 
-// SELF-CONTAINED PROJECT BACKUP (Embeds photos into JSON)
-document.getElementById('export-project').addEventListener('click', () => {
-  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(slides, null, 2));
-  const downloadAnchor = document.createElement('a');
-  downloadAnchor.setAttribute("href", dataStr);
-  downloadAnchor.setAttribute("download", "carousel-storyboard-backup.json");
-  document.body.appendChild(downloadAnchor);
-  downloadAnchor.click();
-  downloadAnchor.remove();
-  setMessage("Project and photos backed up into JSON successfully!");
+// PROJECT FILES: the whole carousel, photos included, as one JSON file
+
+// The open carousel's name, for file names: its Nextcloud name, or "carousel"
+function currentProjectName() {
+  return typeof nextcloud !== "undefined" && nextcloud && nextcloud.file ? projectName(nextcloud.file) : "carousel";
+}
+
+// Characters file systems refuse become dashes
+function safeFileName(name) {
+  return name.replace(/[\\/:*?"<>|]+/g, "-").trim() || "carousel";
+}
+
+function downloadBlob(blob, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // Give the browser a moment to start the download before letting the file go
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+document.getElementById("export-project").addEventListener("click", () => {
+  closeExportMenu();
+  const blob = new Blob([JSON.stringify(slides, null, 2)], { type: "application/json" });
+  const name = safeFileName(currentProjectName()) + ".carousel.json";
+  downloadBlob(blob, name);
+  setMessage(`Downloaded ${name}, photos included. Open it again with ${typeof nextcloud !== "undefined" && nextcloud ? "Export ▸ Import a project file" : "Open file"}.`);
 });
+
+// Swaps in another carousel's slides and shows its first slide
+function replaceSlides(newSlides) {
+  slides.length = 0;
+  slides.push(...newSlides);
+  activeIndex = 0;
+  selectedSlides.clear();
+  selectionAnchor = null;
+  updateInterface();
+  recheckAiFlags(newSlides);
+}
 
 // Backups saved before the AI check existed have no flags yet, so scan their embedded photos
 async function recheckAiFlags(importedSlides) {
@@ -1253,29 +1292,25 @@ async function recheckAiFlags(importedSlides) {
   if (checked) updateInterface();
 }
 
-// SELF-CONTAINED PROJECT RESTORE
-document.getElementById('import-project').addEventListener('change', (e) => {
+document.getElementById("import-project").addEventListener("change", async (e) => {
+  closeExportMenu();
   const file = e.target.files[0];
+  e.target.value = ""; // so the same file can be opened again
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = function(event) {
-    try {
-      const importedSlides = JSON.parse(event.target.result);
-      if (Array.isArray(importedSlides) && importedSlides.length > 0) {
-        slides.length = 0;
-        slides.push(...importedSlides);
-        activeIndex = 0;
-        updateInterface();
-        setMessage("Project and attached photos successfully restored!");
-        recheckAiFlags(importedSlides);
-      } else {
-        setMessage("Error: Invalid backup file structure.");
-      }
-    } catch(err) {
-      setMessage("Error reading backup file.");
+  try {
+    replaceSlides(parseProject(await file.text()));
+    if (typeof nextcloud !== "undefined" && nextcloud) {
+      // It isn't the carousel that was open, so Save must ask for a name rather than overwrite that one
+      nextcloud.file = null;
+      showNextcloudFile();
+      setMessage(`Imported ${file.name}. Press Save to keep it in your Carousels folder.`);
+    } else {
+      setMessage(`Opened ${file.name}.`);
     }
-  };
-  reader.readAsText(file);
+  } catch (err) {
+    console.error(err);
+    setMessage(`Couldn't open ${file.name}: it isn't a carousel project file.`);
+  }
 });
 
 // The wallpaper picker in the Story structure panel: Photo, then one swatch per texture
@@ -1356,13 +1391,14 @@ document.getElementById("inline-next").addEventListener("click", () => {
 
 document.getElementById("download-selected-slide").addEventListener("click", async () => {
   try {
-    setMessage("Rendering selected slide...");
-    const files = await renderSlidesToFiles({ mimeType: "image/png", quality: 1, extension: "png" }, [activeIndex]);
-    await downloadFiles(files);
-    setMessage("Selected slide downloaded successfully!");
+    setMessage("Rendering the slide…");
+    const [file] = await renderSlidesToFiles({ mimeType: "image/png", quality: 1, extension: "png" }, [activeIndex]);
+    const name = `${safeFileName(currentProjectName())}-slide-${String(activeIndex + 1).padStart(2, "0")}.png`;
+    downloadBlob(file, name);
+    setMessage(`Downloaded ${name}.`);
   } catch (err) {
     console.error(err);
-    setMessage("Failed to download selected slide.");
+    setMessage("Couldn't download the slide: " + err.message);
   }
 });
 
@@ -1660,27 +1696,36 @@ async function renderSlidesToFiles({ mimeType, quality, extension }, slideIndice
 
 async function downloadFiles(files) {
   for (const file of files) {
-    const link = document.createElement("a");
-    link.download = file.name;
-    link.href = URL.createObjectURL(file);
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadBlob(file, file.name);
     await sleep(250);
   }
 }
 
+// Renders every slide as a PNG, one at a time so the message can say how far it's got.
+// Files are named <carousel>-slide-01.png and so on.
+async function renderAllSlides(verb) {
+  const prefix = safeFileName(currentProjectName());
+  const files = [];
+  for (let i = 0; i < slides.length; i++) {
+    setMessage(`${verb} slide ${i + 1} of ${slides.length}…`);
+    const [file] = await renderSlidesToFiles({ mimeType: "image/png", quality: 1, extension: "png" }, [i]);
+    files.push(new File([file], `${prefix}-slide-${String(i + 1).padStart(2, "0")}.png`, { type: "image/png" }));
+  }
+  return files;
+}
+
 document.getElementById("download-carousel").addEventListener("click", async () => {
+  closeExportMenu();
   try {
-    setMessage("Rendering native uncompressed image exports...");
-    const files = await renderSlidesToFiles({ mimeType: "image/png", quality: 1, extension: "png" });
+    const files = await renderAllSlides("Rendering");
     await downloadFiles(files);
-    setMessage("Uncompressed full-quality slides downloaded successfully! Note: To replace existing files, please manually delete the old versions and use the downloaded files.");
+    setMessage(`Downloaded ${files.length} slides as PNGs. If your browser asks, allow it to download several files.`);
   } catch (err) {
+    console.error(err);
     setMessage("Download failed: " + err.message);
   }
 });
 
-// Removed Instagram publish functionality
 
 function drawNativeImage(ctx, img, x, y, w, h, fit, position) {
   ctx.save();
@@ -1809,6 +1854,7 @@ function closeReview() {
   document.body.classList.remove("is-reviewing");
   activeIndex = review.index;
   updateInterface();
+  fitPreviewToWindow();
 }
 
 // Swaps in a loaded project and shows it from the first slide
@@ -1886,6 +1932,21 @@ reviewCard.addEventListener("pointerup", (e) => {
   if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) goToReviewSlide(review.index + (dx < 0 ? 1 : -1));
 });
 reviewCard.addEventListener("pointercancel", () => { reviewSwipe = null; });
+
+// PREVIEW SIZE: the card is as big as fits between its top and the bottom of the window (4:5, so its width is
+// 0.8 × that height), and never so small it's hard to work on. Re-measured when the window or header changes size.
+const PREVIEW_MIN_HEIGHT = 360;
+const PREVIEW_BOTTOM_GAP = 24;
+function fitPreviewToWindow() {
+  const card = document.getElementById("carousel-card");
+  if (!card.offsetParent) return; // hidden, e.g. in review mode
+  const top = card.getBoundingClientRect().top + window.scrollY;
+  const height = Math.max(PREVIEW_MIN_HEIGHT, window.innerHeight - top - PREVIEW_BOTTOM_GAP);
+  document.documentElement.style.setProperty("--card-max-w", Math.floor(height * 0.8) + "px");
+}
+window.addEventListener("resize", fitPreviewToWindow);
+new ResizeObserver(fitPreviewToWindow).observe(document.querySelector("header"));
+document.fonts.ready.then(fitPreviewToWindow);
 
 // HELP: the ? button, or the ? key outside text fields
 const helpDialog = document.getElementById("help-dialog");
@@ -2078,16 +2139,10 @@ async function loadFromNextcloud(path) {
   const response = await dav("GET", path);
   if (!response.ok) throw new Error(`Couldn't open the carousel (${response.status}).`);
   const opened = parseProject(await response.text());
-  slides.length = 0;
-  slides.push(...opened);
-  activeIndex = 0;
-  selectedSlides.clear();
-  selectionAnchor = null;
   nextcloud.file = path;
   showNextcloudFile();
-  updateInterface();
+  replaceSlides(opened);
   setMessage(`Opened "${projectName(path)}".`);
-  recheckAiFlags(opened);
 }
 
 // Review links are Nextcloud public link shares on the project files. Returns them by file name, newest first.
@@ -2267,6 +2322,65 @@ async function getReviewLink() {
   if (choice === "open") window.open(link, "_blank", "noopener");
 }
 
+// EXPORT MENU (Nextcloud): closes after a choice, a click elsewhere or Esc
+const exportMenu = document.getElementById("export-menu");
+function closeExportMenu() {
+  exportMenu.open = false;
+}
+document.addEventListener("click", (e) => {
+  if (exportMenu.open && !exportMenu.contains(e.target)) closeExportMenu();
+});
+exportMenu.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    closeExportMenu();
+    exportMenu.querySelector("summary").focus();
+  }
+});
+
+// Saves the carousel, then writes every slide as a PNG into a folder next to it: /Carousels/<name>/slide-01.png …
+// Each export replaces the last, and slide files beyond the current number of slides go to the trash.
+async function exportSlidesToNextcloud() {
+  closeExportMenu();
+  if (!(await saveToNextcloud())) return;
+  const name = projectName(nextcloud.file);
+  const folder = `${nextcloud.folder}/${name}`;
+  const made = await dav("MKCOL", folder);
+  if (!made.ok && made.status !== 405) throw new Error(`Couldn't create the folder ${folder} (${made.status}).`);
+
+  for (let i = 0; i < slides.length; i++) {
+    setMessage(`Saving slide ${i + 1} of ${slides.length} to Nextcloud…`);
+    const [file] = await renderSlidesToFiles({ mimeType: "image/png", quality: 1, extension: "png" }, [i]);
+    const put = await dav("PUT", `${folder}/slide-${String(i + 1).padStart(2, "0")}.png`, { body: file, headers: { "Content-Type": "image/png" } });
+    if (!put.ok) throw new Error(`Couldn't save slide ${i + 1} (${put.status}).`);
+  }
+
+  // Slides from a longer earlier export would otherwise linger at the end of the folder
+  const listing = await dav("PROPFIND", folder, { headers: { Depth: "1" } });
+  if (listing.ok) {
+    const xml = new DOMParser().parseFromString(await listing.text(), "application/xml");
+    const leftovers = [...xml.getElementsByTagNameNS("DAV:", "href")]
+      .map((href) => decodeURIComponent(href.textContent.split("/").filter(Boolean).pop()))
+      .filter((file) => { const m = /^slide-(\d+)\.png$/.exec(file); return m && Number(m[1]) > slides.length; });
+    for (const file of leftovers) await dav("DELETE", `${folder}/${file}`);
+  }
+  setMessage(`Saved ${slides.length} slides to ${folder}.`);
+
+  const webroot = nextcloud.dav.split("/remote.php/")[0];
+  const filesLink = el("a", "action-button bg-[#1e8885] text-white hover:bg-[#176e6b]", "Open the folder in Files");
+  filesLink.href = `${webroot}/index.php/apps/files/?dir=${encodeURIComponent(folder)}`;
+  filesLink.target = "_blank";
+  filesLink.rel = "noopener";
+  await askDialog({
+    title: "Slides saved to Nextcloud",
+    body: [
+      paragraph(`${slides.length} slides are in ${folder}, as slide-01.png onwards, ready to download or post from any device.`),
+      paragraph("Exporting again replaces them."),
+      filesLink
+    ],
+    actions: [{ label: "Done", value: "done", primary: true }]
+  });
+}
+
 // Runs one of the Nextcloud actions, showing any failure under the editor
 function nextcloudAction(action) {
   return async () => {
@@ -2283,6 +2397,24 @@ if (nextcloud) {
   const bar = document.getElementById("nextcloud-bar");
   bar.classList.replace("hidden", "flex");
   document.getElementById("help-nextcloud").hidden = false;
+  document.getElementById("help-files-local").hidden = true;
+  document.getElementById("help-files-nextcloud").hidden = false;
+  // The file actions move into the Export menu, renamed for what they do here
+  const panel = document.getElementById("export-menu-panel");
+  [
+    ["download-carousel", "Download slides", "PNGs to this computer"],
+    ["export-project", "Download project file", "The carousel, photos included, as one file"],
+    ["import-project-button", "Import a project file…", "From this computer, e.g. one saved on the GitHub Pages editor"]
+  ].forEach(([id, label, detail]) => {
+    const item = document.getElementById(id);
+    item.className = "export-menu-item";
+    item.removeAttribute("title");
+    const text = item.querySelector(".file-action-label");
+    text.replaceChildren(el("strong", "", label), el("small", "", detail));
+    panel.appendChild(item);
+  });
+  document.getElementById("file-actions").remove();
+  document.getElementById("export-to-nextcloud").addEventListener("click", nextcloudAction(exportSlidesToNextcloud));
   document.getElementById("nextcloud-open").addEventListener("click", nextcloudAction(openLibrary));
   document.getElementById("nextcloud-save").addEventListener("click", nextcloudAction(() => saveToNextcloud()));
   document.getElementById("nextcloud-share").addEventListener("click", nextcloudAction(getReviewLink));
@@ -2298,6 +2430,7 @@ if (nextcloud) {
 window.addEventListener("DOMContentLoaded", () => {
   updateInterface();
   paintSwatchPictures();
+  fitPreviewToWindow();
 
   const params = new URLSearchParams(location.search);
   if (host.host === "nextcloud-review") {

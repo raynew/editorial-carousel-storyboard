@@ -23,6 +23,21 @@
           <button type="button" id="nextcloud-open" class="action-button bg-[#1e8885] text-white hover:bg-[#176e6b]" title="Your saved carousels and their review links">Carousels</button>
           <button type="button" id="nextcloud-save" class="action-button bg-[#c89834] text-[#10191d] hover:bg-[#b38629]" title="Save this carousel to your Carousels folder">Save</button>
           <button type="button" id="nextcloud-share" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]" title="Save, then get a link that shows the deck read-only">Get review link</button>
+          <details id="export-menu" class="export-menu">
+            <summary class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]">Export ▾</summary>
+            <div id="export-menu-panel" class="export-menu-panel">
+              <button type="button" id="export-to-nextcloud" class="export-menu-item"><strong>Save slides to Nextcloud</strong><small>PNGs in a folder next to the carousel, replacing the last export</small></button>
+            </div>
+          </details>
+        </div>
+        <!-- Saving, opening and downloading. In the Nextcloud app these move into the Export menu. -->
+        <div id="file-actions" class="flex flex-wrap items-center justify-end gap-2">
+          <label id="import-project-button" class="action-button bg-[#1e8885] text-white hover:bg-[#176e6b] cursor-pointer m-0" title="Open a project file saved with Save file">
+            <span class="file-action-label">📂 Open file</span>
+            <input type="file" id="import-project" accept=".json" class="hidden">
+          </label>
+          <button type="button" id="export-project" class="action-button bg-[#c89834] text-[#10191d] hover:bg-[#b38629]" title="Download the whole carousel, photos included, as a project file"><span class="file-action-label">💾 Save file</span></button>
+          <button type="button" id="download-carousel" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]" title="Download every slide as a 2160 × 2700 PNG"><span class="file-action-label">⬇ Download slides</span></button>
         </div>
         <p class="hidden sm:block text-[#c89834] text-xs uppercase tracking-[0.18em] font-extrabold">Instagram portrait 4 : 5</p>
         <button type="button" id="open-help" class="help-button" aria-label="Help: how to use the editor" title="Help (?)">?</button>
@@ -249,17 +264,6 @@
           <button type="button" id="add-text-slide" class="action-button bg-[#ead9aa] text-[#0c3150] hover:bg-[#dfca90]" title="Adds a text-only slide on a textured wallpaper">Add text slide</button>
           <button type="button" id="duplicate-slide" class="action-button bg-[#0c3150] text-white hover:bg-[#08243a]">Duplicate</button>
           <button type="button" id="delete-slide" class="action-button border border-[#b65045] text-[#9d382f] bg-transparent hover:bg-[#f8dfd8]">Delete</button>
-          
-          <div class="flex gap-2 ml-auto">
-            <button type="button" id="export-project" class="action-button bg-[#0c3150] text-white hover:bg-[#08243a]" title="Backup storyboard to a file">💾 Save Project</button>
-            <label class="action-button bg-[#ead9aa] text-[#0c3150] hover:bg-[#dfca90] cursor-pointer m-0" title="Restore project from a file">
-              📂 Load Project
-              <input type="file" id="import-project" accept=".json" class="hidden">
-            </label>
-            <button type="button" id="download-carousel" class="action-button bg-[#c89834] text-[#10191d] hover:bg-[#b38629]" title="Downloads all slides as PNG files. To replace existing files, manually delete old versions first.">
-              ⬇ Download Carousel
-            </button>
-          </div>
         </section>
 
       </form>
@@ -354,6 +358,8 @@
   <div id="review-dots" class="review-dots" role="group" aria-label="Slides"></div>
 </div>
 
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
 <!-- Help: every usage tip in one place. Opened by the ? button or the ? key. -->
 <dialog id="help-dialog" class="nc-dialog nc-dialog-wide help-dialog" aria-labelledby="help-title">
   <form method="dialog">
@@ -413,11 +419,19 @@
         </ul>
       </section>
       <section>
-        <h3>Exporting and backups</h3>
+        <h3>Files and exporting</h3>
+        <ul id="help-files-local">
+          <li><strong>Save file</strong> downloads the whole carousel, photos included, as one project file. <strong>Open file</strong> opens one again.</li>
+          <li><strong>Download slides</strong> saves every slide as a 2160 × 2700 PNG, named <code>carousel-slide-01.png</code> onwards. If your browser asks, allow it to download several files.</li>
+        </ul>
+        <ul id="help-files-nextcloud" hidden>
+          <li><strong>Export ▸ Save slides to Nextcloud</strong> saves the carousel, then puts every slide as a 2160 × 2700 PNG in a folder named after it, next to it in your Carousels folder. Exporting again replaces them, so there's nothing to tidy up.</li>
+          <li><strong>Export ▸ Download slides</strong> saves the PNGs to this computer instead, named after the carousel.</li>
+          <li><strong>Export ▸ Download project file</strong> and <strong>Import a project file</strong> move a carousel to or from this computer, e.g. to or from the GitHub Pages editor. An imported carousel is new: Save asks for its name.</li>
+        </ul>
         <ul>
-          <li><strong>Download Carousel</strong> saves every slide as a 2160 × 2700 PNG, named <code>carousel-slide-01.png</code>, <code>carousel-slide-02.png</code> and so on. Delete old copies first, or your browser adds a number to the new ones. Allow multiple downloads if it asks.</li>
-          <li><strong>Download Selected Slide</strong> saves just the open slide.</li>
-          <li><strong>Save Project</strong> downloads the whole carousel, photos included, as a file. <strong>Load Project</strong> opens one again.</li>
+          <li><strong>Download Selected Slide</strong>, above the preview, saves just the open slide.</li>
+          <li>The preview grows and shrinks with the window, so the whole slide is always in view.</li>
         </ul>
       </section>
     </div>

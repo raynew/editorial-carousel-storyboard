@@ -319,8 +319,6 @@ textarea.field-control { min-height: 84px; resize: vertical; }
 @media (min-width: 1280px) {
   .workspace-grid { grid-template-columns: minmax(0, 1fr) minmax(330px, 1fr) !important; }
   .workspace-grid.text-collapsed { grid-template-columns: minmax(0, 1fr) minmax(330px, 1.15fr) !important; }
-  /* Keep the whole card on screen beside the Previous / Next bar */
-  .carousel-card { max-width: max(498px, calc((100vh - 7.5rem) * 0.8)); margin-inline: auto; }
 }
 @media (min-width: 1536px) {
   main.workspace-main { max-width: 1720px; }
@@ -332,8 +330,11 @@ textarea.field-control { min-height: 84px; resize: vertical; }
 @media (max-width: 1023px) {
   .workspace-grid { grid-template-columns: 1fr !important; }
   .preview-area { order: -1; }
-  .carousel-card { max-width: 420px; margin-inline: auto; }
 }
+
+/* The preview card fits the window: fitPreviewToWindow() in carousel.js sets --card-max-w from the room between
+   the card's top and the bottom of the window, so the whole card shows at any window size. */
+#carousel-card { max-width: var(--card-max-w, none); margin-inline: auto; }
 
 /* REVIEW MODE: a read-only, swipeable view of the deck for people giving feedback */
 body.is-reviewing { overflow: hidden; }
@@ -482,3 +483,61 @@ body.is-reviewing > :not(#review-mode) { display: none !important; }
 .help-body li { margin: 0.35rem 0; font-size: 0.88rem; line-height: 1.5; }
 .help-body kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: #fff; font-family: inherit; font-size: 0.75rem; font-weight: 700; }
 .help-body code { padding: 0.05rem 0.3rem; border-radius: 4px; background: var(--cream); font-size: 0.8rem; }
+
+/* EXPORT MENU (Nextcloud app) */
+.export-menu { position: relative; }
+.export-menu > summary { list-style: none; }
+.export-menu > summary::-webkit-details-marker { display: none; }
+.export-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 40;
+  display: grid;
+  width: min(20rem, calc(100vw - 2rem));
+  padding: 0.4rem;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 18px 44px rgba(7, 25, 38, 0.3);
+}
+.export-menu-item {
+  display: grid;
+  gap: 0.1rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.export-menu-item:hover, .export-menu-item:focus-within, .export-menu-item:focus-visible { background: var(--cream); }
+.export-menu-item strong { font-size: 0.85rem; font-weight: 800; color: var(--blue); }
+.export-menu-item small, .export-menu-item .file-action-label small { color: var(--muted); font-size: 0.72rem; line-height: 1.35; }
+.export-menu-item .file-action-label { display: grid; gap: 0.1rem; }
+#export-to-nextcloud { border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0; margin-bottom: 0.2rem; }
+
+/* TOAST: status messages at the bottom of the window */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  z-index: 60;
+  max-width: min(36rem, calc(100vw - 2rem));
+  padding: 0.7rem 1rem;
+  border-radius: 10px;
+  background: var(--blue);
+  color: var(--paper);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.4;
+  box-shadow: 0 14px 36px rgba(7, 25, 38, 0.3);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 0.5rem);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+.toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+.toast.is-error { background: #9d382f; }
