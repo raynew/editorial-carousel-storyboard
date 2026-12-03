@@ -13,6 +13,9 @@ use OCP\AppFramework\Http\DataDisplayResponse;
  * Serves the editor's own page (editor/carousel.html, copied in from carousel-editor/ when the app is built)
  * as a standalone document, outside Nextcloud's layout, so its styles can't clash with Nextcloud's.
  * The editor reads its Nextcloud settings from data- attributes on <html>.
+ *
+ * Nextcloud's security policy forbids <base> and only runs <script> tags that carry its per-request nonce, so the
+ * page's relative asset links are rewritten to the app's web path and its scripts are given the nonce.
  */
 class EditorPage {
 	public function __construct(
@@ -39,7 +42,16 @@ class EditorPage {
 		$version = 'v' . $this->appManager->getAppVersion(Application::APP_ID);
 
 		$html = $this->replaceOnce('<html lang="en">', '<html lang="en"' . $attributes . '>', $html);
-		$html = $this->replaceOnce('<head>', "<head>\n<base href=\"" . htmlspecialchars($base, ENT_QUOTES | ENT_HTML5) . '">', $html);
+		// Relative href/src on <link> and <script> (not data:, https:, / or #) point into the app folder
+		$html = (string)preg_replace_callback(
+			'/(<(?:link|script)\b[^>]*?\s(?:href|src)=")(?![a-z][a-z0-9+.-]*:|\/|#)([^"]+)"/i',
+			static fn (array $m): string => $m[1] . htmlspecialchars($base, ENT_QUOTES | ENT_HTML5) . $m[2] . '"',
+			$html,
+		);
+		$nonce = $this->scriptNonce();
+		if ($nonce !== '') {
+			$html = str_replace('<script ', '<script nonce="' . htmlspecialchars($nonce, ENT_QUOTES | ENT_HTML5) . '" ', $html);
+		}
 		$html = $this->replaceOnce('__APP_VERSION__', htmlspecialchars($version, ENT_QUOTES | ENT_HTML5), $html);
 		$html = $this->replaceOnce('__APP_BUILD__', 'Nextcloud app', $html);
 
@@ -47,6 +59,20 @@ class EditorPage {
 		// Nextcloud's default policy fits: scripts, styles and fonts from this site, images also from data: and blob:
 		$response->setContentSecurityPolicy(new ContentSecurityPolicy());
 		return $response;
+	}
+
+	/**
+	 * The nonce Nextcloud puts in this response's security policy. Nextcloud has no public API for it; its own
+	 * app_api app reads it the same way. Without it the browser blocks the editor's script, so if a future
+	 * Nextcloud moves the class, the editor shows but does nothing, and this is the place to fix.
+	 */
+	private function scriptNonce(): string {
+		$class = 'OC\\Security\\CSP\\ContentSecurityPolicyNonceManager';
+		if (!class_exists($class)) {
+			return '';
+		}
+		$manager = \OCP\Server::get($class);
+		return method_exists($manager, 'getNonce') ? (string)$manager->getNonce() : '';
 	}
 
 	private function replaceOnce(string $search, string $replace, string $subject): string {
