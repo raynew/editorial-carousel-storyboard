@@ -919,10 +919,24 @@ function findDuplicatePhotos() {
   return [...groups.values()].filter((group) => group.length > 1);
 }
 
+// The slides to delete from each group of matching photos. Each group keeps one slide: the first whose photo has
+// the original name (IMG_1 rather than IMG_1 (1) or IMG_1 - Copy), or else the first. A slide kept for any photo
+// is never deleted, so at least one slide always remains.
+function duplicateSlidesToDelete(duplicates) {
+  const keep = new Set(duplicates.map((group) => {
+    const originals = group.filter((photo) => photo.base.replace(COPY_SUFFIX, "") === photo.base);
+    return Math.min(...(originals.length ? originals : group).map((photo) => photo.index));
+  }));
+  const remove = new Set();
+  duplicates.forEach((group) => group.forEach((photo) => { if (!keep.has(photo.index)) remove.add(photo.index); }));
+  return [...remove].sort((a, b) => a - b);
+}
+
 function renderDuplicateNotice(duplicates) {
   const notice = document.getElementById("duplicate-notice");
   notice.classList.toggle("hidden", duplicates.length === 0);
-  notice.textContent = duplicates.length === 0 ? "" : "Possible duplicates: " + duplicates.map((group) => {
+  document.getElementById("delete-duplicates").hidden = duplicateSlidesToDelete(duplicates).length === 0;
+  document.getElementById("duplicate-text").textContent = duplicates.length === 0 ? "" : "Possible duplicates: " + duplicates.map((group) => {
     const slideNumbers = [...new Set(group.map((photo) => photo.index + 1))].join(", ");
     const names = [...new Set(group.map((photo) => photo.name))].join(" / ");
     return `${names} (slides ${slideNumbers})`;
@@ -1647,6 +1661,25 @@ document.getElementById("select-all-slides").addEventListener("click", () => {
 document.getElementById("clear-selection").addEventListener("click", () => {
   selectedSlides.clear();
   renderRail();
+});
+
+document.getElementById("delete-duplicates").addEventListener("click", () => {
+  const indexes = duplicateSlidesToDelete(findDuplicatePhotos());
+  if (indexes.length === 0) return;
+  const numbers = indexes.map((index) => index + 1);
+  const list = numbers.length === 1 ? `slide ${numbers[0]}` : `slides ${numbers.slice(0, -1).join(", ")} and ${numbers[numbers.length - 1]}`;
+  if (!window.confirm(`Delete ${list}? For each photo, the slide with the original file name (or else the first) is kept. Duplicates are matched by file name, so check they really are the same photo. This can't be undone.`)) return;
+
+  const doomed = new Set(indexes.map((index) => slides[index]));
+  const activeSlide = slides[activeIndex];
+  const deletedBeforeActive = indexes.filter((index) => index < activeIndex).length;
+  const remaining = slides.filter((slide) => !doomed.has(slide));
+  slides.length = 0;
+  slides.push(...remaining);
+  doomed.forEach((slide) => selectedSlides.delete(slide));
+  activeIndex = slides.includes(activeSlide) ? slides.indexOf(activeSlide) : Math.min(Math.max(activeIndex - deletedBeforeActive, 0), slides.length - 1);
+  updateInterface();
+  setMessage(`Deleted ${indexes.length} duplicate ${indexes.length === 1 ? "slide" : "slides"}.`);
 });
 
 document.getElementById("delete-selected").addEventListener("click", () => {

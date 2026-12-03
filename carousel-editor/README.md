@@ -132,7 +132,7 @@ Functions: `parseProject(text)` checks and cleans a project, `openReview({ fromE
 
 ### `findDuplicatePhotos()`
 
-Scans the photo file names on all slides and groups possible duplicates, ignoring case, extension, and copy markers (`IMG_1 (1).jpg`, `IMG_1 - Copy.jpg`). A bare `(1)` only counts when the unnumbered name is also present. `renderRail()` badges the matching thumbs and lists the groups above the rail. It only compares names, so photos that differ but share a name are flagged too, and nothing is removed automatically.
+Scans the photo file names on all slides and groups possible duplicates, ignoring case, extension, and copy markers (`IMG_1 (1).jpg`, `IMG_1 - Copy.jpg`). A bare `(1)` only counts when the unnumbered name is also present. `renderRail()` badges the matching thumbs and lists the groups above the rail. It only compares names, so photos that differ but share a name are flagged too, and nothing is removed automatically. The banner's **Delete duplicates** button (`duplicateSlidesToDelete`) deletes all but one slide per group, after asking: it keeps the slide whose photo has the original name (`IMG_1` over `IMG_1 (1)` or `IMG_1 - Copy`), or else the first.
 
 ### AI metadata check
 

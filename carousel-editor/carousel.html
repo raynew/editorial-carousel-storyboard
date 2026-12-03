@@ -295,7 +295,10 @@
           </div>
         </div>
         <p id="ai-notice" class="hidden mb-3 rounded-md bg-[#fbe9c2] px-3 py-2 text-xs font-bold text-[#7a5410]"></p>
-        <p id="duplicate-notice" class="hidden mb-3 rounded-md bg-[#f8dfd8] px-3 py-2 text-xs font-bold text-[#9d382f]"></p>
+        <div id="duplicate-notice" class="hidden mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-[#f8dfd8] px-3 py-2 text-xs font-bold text-[#9d382f]">
+          <p id="duplicate-text" class="flex-1 min-w-[12rem]"></p>
+          <button type="button" id="delete-duplicates" class="shrink-0 rounded-md bg-[#9d382f] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#b65045]" title="Keeps the first slide with each photo and deletes the later ones">Delete duplicates</button>
+        </div>
         <div id="thumbnail-rail" class="relative flex flex-wrap gap-3 pb-3"></div>
         <!-- Below the thumbs, so appearing never shifts them under the pointer mid-selection -->
         <div id="selection-bar" class="hidden sticky bottom-3 z-10 flex flex-wrap items-center gap-2 mb-3 rounded-md bg-[#ead9aa] px-3 py-2 shadow-md">
@@ -391,7 +394,7 @@
           <li><strong>Replace photo</strong> swaps the photo on the open slide (it reads <strong>Add photo</strong> when there isn't one).</li>
           <li><strong>＋ Photo folder</strong> makes one slide per photo, in file name order. Empty slides are filled first, then new ones are added.</li>
           <li>Pick a wallpaper swatch to turn a slide into a text-only slide. <strong>Photo</strong> puts its photo back.</li>
-          <li>The editor warns about photos used twice, and photos whose details say they were made with AI.</li>
+          <li>The editor warns about photos used twice (matched by file name), and photos whose details say they were made with AI. <strong>Delete duplicates</strong> on the warning removes the extra slides, keeping the one with the original file name, after asking.</li>
         </ul>
       </section>
       <section>
