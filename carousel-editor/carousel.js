@@ -440,10 +440,7 @@ const fields = {
   body: document.getElementById("body-copy"),
   caption: document.getElementById("caption"),
   cta: document.getElementById("cta-copy"),
-  focal: document.getElementById("focal-point"),
-  focal2: document.getElementById("focal-point-2"),
   layout: document.getElementById("layout-type"),
-  imageFit: document.getElementById("image-fit"),
   backdrop: document.getElementById("backdrop-treatment"),
   contrast: document.getElementById("text-contrast"),
   hideText: document.getElementById("hide-text"),
@@ -583,10 +580,11 @@ function zoomPhoto(element, second, zoom, clientX, clientY) {
   syncPhotoFields(slide);
 }
 
-// The focal point and zoom controls follow the photo after a drag or zoom in the preview
+// The zoom controls follow the photo after a drag or zoom in the preview
 function syncPhotoFields(slide) {
-  fields.focal.value = getFocalPreset(getPhotoPosition(slide));
-  fields.focal2.value = getFocalPreset(getPhotoPosition(slide, true));
+  const whole = document.getElementById("photo-whole");
+  whole.setAttribute("aria-pressed", String(slide.imageFit === "contain"));
+  whole.classList.toggle("is-on", slide.imageFit === "contain");
   [["", false], ["-2", true]].forEach(([suffix, second]) => {
     const percent = Math.round(getPhotoZoom(slide, second) * 100);
     document.getElementById("photo-zoom" + suffix).value = percent;
@@ -625,12 +623,11 @@ function updatePhotoControls(slide) {
   const isStacked = slide.layout === "stacked";
   // Photos, fit, focal point and frame do nothing on a text-only slide
   const textOnly = slide.layout === "text-only";
-  ["photo-upload-row", "photo-fit-row", "photo-frame-wrapper"].forEach((id) => { document.getElementById(id).style.display = textOnly ? "none" : ""; });
+  ["photo-upload-row", "photo-frame-wrapper"].forEach((id) => { document.getElementById(id).style.display = textOnly ? "none" : ""; });
   updateWallpaperSwatches(slide);
   document.getElementById("upload-1-container").style.gridColumn = isStacked ? "" : "1 / -1";
   document.getElementById("upload-2-container").style.display = isStacked ? "" : "none";
   document.getElementById("focal-2-wrapper").style.display = isStacked ? "block" : "none";
-  document.getElementById("focal-label-1").textContent = isStacked ? "Focal point 1 (Top Image)" : "Focal point";
   document.getElementById("image-upload-text").textContent = slide.imageUrl ? "🔄 Replace photo" : "🖼 Add photo";
   document.getElementById("image-upload-text-2").textContent = slide.imageUrl2 ? "🔄 Replace photo 2" : "🖼 Add photo 2";
   document.getElementById("photo-label-1").textContent = isStacked ? "Photo 1 (top)" : "Photo on this slide";
@@ -656,7 +653,6 @@ function fillEditor() {
   fields.cta.value = slide.cta || "";
   syncPhotoFields(slide);
   fields.layout.value = slide.layout || "text-first";
-  fields.imageFit.value = slide.imageFit || "cover";
   fields.backdrop.value = slide.backdrop || "none";
   fields.contrast.value = slide.contrast || "standard";
   fields.hideText.checked = !!slide.hideText;
@@ -884,6 +880,20 @@ enablePhotoDragging(document.getElementById("photo-surface-2"), true);
     zoomPhoto(surface, second, 1);
     renderRail();
   });
+});
+
+// Whole photo: the photo shrinks to fit inside its area, uncropped, with paper around it. Pressing it again
+// fills the area again. (Saved as imageFit "contain" / "cover".)
+document.getElementById("photo-whole").addEventListener("click", () => {
+  const slide = slides[activeIndex];
+  slide.imageFit = slide.imageFit === "contain" ? "cover" : "contain";
+  setPhotoZoom(slide, 1);
+  setPhotoZoom(slide, 1, true);
+  setPhotoPosition(slide, { x: 50, y: 50 });
+  setPhotoPosition(slide, { x: 50, y: 50 }, true);
+  syncPhotoFields(slide);
+  paintCard(slide);
+  renderRail();
 });
 
 const COPY_SUFFIX = /(\s*[-_]?\s*copy(\s*\d+)?|\s*\(\d+\))+$/;
@@ -1156,15 +1166,8 @@ function syncFromEditor() {
   slide.body = fields.body.value; 
   slide.caption = safeText(fields.caption.value);
   slide.cta = safeText(fields.cta.value);
-  if (fields.focal.value !== "custom") {
-    setPhotoPosition(slide, { x: 50, y: fields.focal.value === "top" ? 0 : fields.focal.value === "bottom" ? 100 : 50 });
-  }
-  if (fields.focal2.value !== "custom") {
-    setPhotoPosition(slide, { x: 50, y: fields.focal2.value === "top" ? 0 : fields.focal2.value === "bottom" ? 100 : 50 }, true);
-  }
   const previousLayout = slide.layout;
   slide.layout = fields.layout.value;
-  slide.imageFit = fields.imageFit.value;
   slide.backdrop = fields.backdrop.value;
   slide.contrast = fields.contrast.value;
   slide.hideText = fields.hideText.checked;

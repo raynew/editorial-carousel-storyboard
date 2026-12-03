@@ -577,3 +577,4 @@ body.is-reviewing > :not(#review-mode) { display: none !important; }
 .zoom-reset:hover { background: rgba(255, 250, 240, 0.12); }
 .zoom-hint { margin-top: 0.4rem; color: #d9e3de; font-size: 0.72rem; line-height: 1.4; }
 .zoom-hint kbd { padding: 0 0.3rem; border: 1px solid rgba(255, 250, 240, 0.4); border-radius: 4px; font-family: inherit; font-size: 0.68rem; }
+.zoom-reset.is-on { border-color: var(--gold); background: var(--gold); color: #10191d; }

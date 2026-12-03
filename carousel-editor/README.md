@@ -26,8 +26,8 @@ Each item in the `slides` array is one card:
 | `caption` | Footer caption |
 | `cta` | Call to action |
 | `imageUrl` / `imageUrl2` | Photo 1 and (stacked layout) photo 2 as data URLs |
-| `imageFit` | `cover` (crop) or `contain` (letterbox) |
-| `focal` / `focal2` | Crop anchor: `center`, `top`, `bottom`, or `custom` when dragged |
+| `imageFit` | `cover` (fill the area, cropping) or `contain` (**Whole photo**: uncropped, with paper around it) |
+| `focal` / `focal2` | Older crop anchor (`center`, `top`, `bottom`), read when `photoPosition` is missing; now kept in step with it |
 | `photoPosition` / `photoPosition2` | Where the photo sits, `{x, y}` in percent, as CSS `background-position` |
 | `photoZoom` / `photoZoom2` | Zoom, 1 (the fit) to 4. Missing means 1 |
 | `layout` | `photo-first`, `text-first`, `stacked`, or `text-only` |
@@ -62,11 +62,11 @@ Shows status text under the editor (save, load, export, errors).
 
 ### `fillEditor()`
 
-Copies the active slide into the form: text fields, layout, fit, focal points, backdrop, contrast, and checkboxes. Shows the second focal-point control only for stacked layout. Clears the file inputs so you can re-upload the same file. Updates “Slide X of Y”.
+Copies the active slide into the form: text fields, layout, zoom and Whole photo, backdrop, contrast, and checkboxes. Shows the second zoom control only for stacked layout. Clears the file inputs so you can re-upload the same file. Updates “Slide X of Y”.
 
 ### `paintCard(slide)`
 
-Renders the live 4:5 preview: layout class, overlay and contrast classes, border/text/italic flags, background images (or a placeholder gradient), focal positions, and all copy. Photo 2 is used in stacked layout.
+Renders the live 4:5 preview: layout class, overlay and contrast classes, border/text/italic flags, background images (or a placeholder gradient), photo positions and zoom, and all copy. Photo 2 is used in stacked layout.
 
 ### `renderRail()`
 
@@ -155,7 +155,7 @@ It only reads what the metadata says. Social platforms, messaging apps and scree
 
 ### Zoom and crop
 
-Drag the photo in the preview to move it; it follows the pointer exactly. Pinch (trackpad or touch), Ctrl/⌘ + scroll, or the **Zoom** slider zoom from 100% to 400%, keeping the point under the pointer still. Double-click the photo or press **Reset** to go back to 100%.
+Drag the photo in the preview to move it; it follows the pointer exactly. Pinch (trackpad or touch), Ctrl/⌘ + scroll, or the **Zoom** slider zoom from 100% to 400%, keeping the point under the pointer still. Double-click the photo or press **Reset** to go back to 100%. **Whole photo** shows the photo uncropped with paper around it (press again to fill); it replaces the old Image Fit and Focal point menus, which dragging and zooming made redundant.
 
 At 100% the photo is sized by the fit (`cover` or `contain`). Zoomed, `photoBackgroundSize` sets the preview's `background-size` to the zoom times the fitted size; it needs the photo's proportions, which `getImageAspect` loads once per photo. `drawNativeImage` sizes and places the photo the same way for the PNG, so downloads match the preview.
 
@@ -165,7 +165,7 @@ Full refresh: `normalizeNumbers()`, `fillEditor()`, `paintCard()`, `renderRail()
 
 ### `syncFromEditor()`
 
-Writes the form back onto the active slide, toggles stacked focal-point UI, then `paintCard` and `renderRail`. Bound to `input` and `change` on every editor field so the preview stays live.
+Writes the form back onto the active slide, toggles the stacked layout's second zoom control, then `paintCard` and `renderRail`. Bound to `input` and `change` on every editor field so the preview stays live.
 
 ### `fileToDataUrl(file)`
 
@@ -242,7 +242,7 @@ Export recreates layout (photo-first, text-first, stacked), photo frame, overlay
 
 - **Photo-first** — image fills the card; type sits on top.
 - **Text-first** — type on the upper 60%; photo in the lower 40% with slightly reduced saturation.
-- **Stacked** — two photos, 50% / 50%; second upload and second focal point apply here.
+- **Stacked** — two photos, 50% / 50%; second upload and second zoom apply here.
 - **Text only** — no photo; a textured wallpaper fills the card behind the text. The photo controls are hidden.
 
 ## Notes

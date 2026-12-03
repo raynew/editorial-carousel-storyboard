@@ -112,30 +112,12 @@
           </div>
         </div>
 
-        <div id="photo-fit-row" class="grid sm:grid-cols-2 gap-4 mt-4">
-          <div>
-            <label class="block text-sm font-bold mb-2 text-[#fffaf0]">Image Fit</label>
-            <select id="image-fit" class="field-control bg-[#fffaf0] text-[#10191d]">
-              <option value="cover">Fill Area (Crop)</option>
-              <option value="contain">Fit Entire Image (Borders)</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-sm font-bold mb-2 text-[#fffaf0]" id="focal-label-1">Focal point</label>
-            <select id="focal-point" class="field-control bg-[#fffaf0] text-[#10191d]">
-              <option value="center">Centre</option>
-              <option value="top">Top</option>
-              <option value="bottom">Bottom</option>
-              <option value="custom">Custom</option>
-            </select>
-          </div>
-        </div>
-
         <div id="zoom-1-wrapper" class="mt-4">
           <label class="zoom-label" for="photo-zoom"><span id="zoom-label-1">Zoom</span><output id="photo-zoom-value" for="photo-zoom">100%</output></label>
           <div class="zoom-row">
             <input type="range" id="photo-zoom" class="zoom-slider" min="100" max="400" step="5" value="100">
             <button type="button" id="photo-zoom-reset" class="zoom-reset">Reset</button>
+            <button type="button" id="photo-whole" class="zoom-reset" aria-pressed="false" title="Shows the whole photo, uncropped, with paper around it">Whole photo</button>
           </div>
           <p class="zoom-hint">Drag the photo in the preview to move it. Pinch, or hold <kbd>Ctrl</kbd>/<kbd>⌘</kbd> and scroll over it, to zoom.</p>
         </div>
@@ -172,14 +154,7 @@
         </div>
 
         <div id="focal-2-wrapper" class="mt-4" style="display: none;">
-          <label class="block text-sm font-bold mb-2 text-[#fffaf0]">Focal point 2 (Bottom Image)</label>
-          <select id="focal-point-2" class="field-control bg-[#fffaf0] text-[#10191d]">
-            <option value="center">Centre</option>
-            <option value="top">Top</option>
-            <option value="bottom">Bottom</option>
-            <option value="custom">Custom</option>
-          </select>
-          <label class="zoom-label mt-4" for="photo-zoom-2"><span>Zoom 2 (bottom)</span><output id="photo-zoom-value-2" for="photo-zoom-2">100%</output></label>
+          <label class="zoom-label" for="photo-zoom-2"><span>Zoom 2 (bottom)</span><output id="photo-zoom-value-2" for="photo-zoom-2">100%</output></label>
           <div class="zoom-row">
             <input type="range" id="photo-zoom-2" class="zoom-slider" min="100" max="400" step="5" value="100">
             <button type="button" id="photo-zoom-reset-2" class="zoom-reset">Reset</button>
@@ -427,7 +402,7 @@
         <h3>Photos and text</h3>
         <ul>
           <li><strong>Border colour</strong> sets the border on every slide at once. Choose <strong>None</strong> for no border.</li>
-          <li>Drag the photo in the preview to move it. To crop in closer, pinch on a trackpad or touch screen, hold <kbd>Ctrl</kbd>/<kbd>⌘</kbd> and scroll over the photo, or use the <strong>Zoom</strong> slider (up to 400%). Double-click the photo to zoom back out. The download crops the same way.</li>
+          <li>Drag the photo in the preview to move it. To crop in closer, pinch on a trackpad or touch screen, hold <kbd>Ctrl</kbd>/<kbd>⌘</kbd> and scroll over the photo, or use the <strong>Zoom</strong> slider (up to 400%). Double-click the photo to zoom back out. <strong>Whole photo</strong> shows the photo uncropped, with paper around it. The download crops the same way.</li>
           <li>Drag a photo on the preview to change how it's cropped.</li>
           <li><strong>Hide all text</strong> hides the slide's words. Untick it to see and edit the text fields.</li>
           <li>Drag any text on the preview to move it. Double-click a piece to put it back, or use <strong>Reset text positions</strong>.</li>
