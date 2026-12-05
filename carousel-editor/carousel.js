@@ -2309,11 +2309,13 @@ function saveSerially(save) {
 var autosaveTimer = null; // var, not let: updateInterface() may call scheduleAutosave() before this line has run
 const AUTOSAVE_DELAY = 3000;
 const AUTOSAVE_RETRY = 30000;
-const autosave = { on: localStorage.getItem("carousel-autosave") !== "off", failed: false };
+// paused: a save clashed with someone else's and they chose Cancel, so asking again after every edit would nag;
+// the next Save (button or Ctrl/⌘+S) settles it and autosave carries on
+const autosave = { on: localStorage.getItem("carousel-autosave") !== "off", failed: false, paused: false };
 const saveState = document.getElementById("save-state");
 
 function canAutosave() {
-  return autosave.on && savedSnapshot !== null && (guest ? !!guest.etag : !!(nextcloud && nextcloud.file));
+  return autosave.on && !autosave.paused && savedSnapshot !== null && (guest ? !!guest.etag : !!(nextcloud && nextcloud.file));
 }
 
 function scheduleAutosave(delay = AUTOSAVE_DELAY) {
@@ -2337,7 +2339,10 @@ async function runAutosave() {
     showSaveState("Saving…");
     const saved = await saveSerially(() => (guest ? guestSave({ quiet: true }) : saveToNextcloud({ quiet: true })));
     autosave.failed = false;
-    if (saved === false) showSaveState(hasUnsavedChanges() ? "Not saved" : "");
+    if (saved === false && hasUnsavedChanges()) {
+      autosave.paused = true;
+      showSaveState("Not saved · press Save", true);
+    }
   } catch (err) {
     console.error(err);
     showSaveState("Couldn't autosave", true);
@@ -2349,6 +2354,7 @@ async function runAutosave() {
 }
 
 function savedAt() {
+  autosave.paused = false;
   return "Saved " + new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 

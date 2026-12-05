@@ -12,6 +12,7 @@ The editor is the same one as in `carousel-editor/`. In Nextcloud it gets more b
 | --- | --- |
 | **Carousels** | Lists your saved carousels, newest first, each with its links. Open a carousel, or copy, view, add and remove its links |
 | **Save** | Saves to `/Carousels/<name>.carousel.json`. The first save asks for a name. Ctrl/⌘+S also saves |
+| **Autosave** | After the first save, changes save themselves 3 s after the last one (straight away when the tab is hidden), only if something changed. Edit-link guests autosave too. The status next to the name shows Saving… / Saved hh:mm; the Autosave tick box turns it off (remembered per browser). If someone else saved in between, it asks Load theirs / Save mine / Cancel; Cancel pauses autosave until the next Save. Each save uploads the whole carousel, photos included |
 | **Export slides** | The final step, so it is the boldest button. **Save slides to Nextcloud**: saves, then puts every slide as a 2160 × 2700 PNG in `/Carousels/<name>/` (`slide-01.png` …). Exporting again replaces them and moves slides beyond the current count to the trash. Also **Download slides** (PNGs to this computer), **Download project file** and **Import a project file** |
 | **Share** | Saves, then shows the carousel's general view-only review link, `https://<your cloud>/apps/carousel_editor/s/<token>`, and **Let someone edit**: type a name and **Make edit link** |
 | **?** | Help: every usage tip, including these |
