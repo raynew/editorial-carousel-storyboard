@@ -602,3 +602,66 @@ body.is-reviewing > :not(#review-mode) { display: none !important; }
 .nc-link-row .action-button { padding: 0.55rem 0.85rem; font-size: 0.74rem; white-space: nowrap; }
 .nc-share-footnote { margin-top: 1rem; color: var(--muted); font-size: 0.78rem; }
 .action-button[hidden] { display: none; }
+
+/* PHONES: the slide rail becomes a bar along the bottom of the window, scrolling sideways in carousel order, so
+   the slides are always in reach under the preview. The rail ends with a tile that adds photo slides. */
+.rail-add-tile { display: none; }
+@media (max-width: 767px) {
+  :root { --dock-h: calc(106px + env(safe-area-inset-bottom, 0px)); }
+  .app-shell { padding-bottom: var(--dock-h); }
+  #thumbnail-rail {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    flex-wrap: nowrap;
+    gap: 0.55rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.6rem 0.8rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
+    background: #0c3150;
+    box-shadow: 0 -8px 22px rgba(7, 25, 38, 0.28);
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 0.8rem;
+    scrollbar-width: none;
+  }
+  #thumbnail-rail::-webkit-scrollbar { display: none; }
+  #thumbnail-rail .thumb-item { flex: 0 0 68px; scroll-snap-align: center; border-color: rgba(255, 250, 240, 0.16); box-shadow: none; }
+  #thumbnail-rail .thumb-item:hover { transform: none; }
+  #thumbnail-rail .thumb-item.is-active { border-color: #f1d38a; box-shadow: 0 0 0 2px #f1d38a; }
+  #thumbnail-rail .thumb-item.is-selected { box-shadow: 0 0 0 3px var(--gold); }
+  #thumbnail-rail .thumb-check { width: 18px; height: 18px; }
+  .rail-add-tile {
+    display: flex;
+    flex: 0 0 68px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    aspect-ratio: 4 / 5;
+    border: 2px dashed rgba(255, 250, 240, 0.45);
+    border-radius: 7px;
+    background: transparent;
+    color: #fffaf0;
+    font-size: 0.62rem;
+    font-weight: 800;
+    line-height: 1.15;
+    scroll-snap-align: end;
+  }
+  .rail-add-tile span { font-size: 1.4rem; line-height: 1; }
+  #selection-bar { bottom: calc(var(--dock-h) + 0.6rem); }
+  .toast { bottom: calc(var(--dock-h) + 0.75rem); }
+
+  /* Room for the work: a slimmer header, and no heading above the preview */
+  .preview-area .preview-heading { display: none; }
+  main.workspace-main { padding-top: 1rem; }
+  header .header-actions.flex { width: 100%; justify-content: flex-start; gap: 0.45rem; }
+  /* The header's buttons flow as one group, so they take two short rows rather than three */
+  header #file-actions, header #nextcloud-bar.flex { display: contents; }
+  header .action-button { padding: 0.48rem 0.75rem; font-size: 0.72rem; }
+  header .action-button.final-action { margin-left: 0; padding: 0.52rem 0.85rem; font-size: 0.72rem; box-shadow: 0 0 0 3px rgba(200, 152, 52, 0.28); }
+  header .help-button { width: 1.95rem; height: 1.95rem; }
+  #nextcloud-file { flex-basis: 100%; max-width: none; }
+}

@@ -201,6 +201,7 @@ These are not named functions; they are listeners on buttons and inputs.
 | **⬇ This slide** | Downloads the open slide as a PNG |
 | **＋ Slide** | Appends a blank beat and selects it |
 | **⇄ Shuffle** | Random order (Fisher-Yates) for all slides, or with two or more ticked, just those in their positions. The open slide stays open. **↶ Undo shuffle** restores the previous order while the same slides exist |
+| **Phone layout** | Under 768px wide the thumbnail rail is fixed along the bottom of the window and scrolls sideways in slide order; the open slide's thumb moves to the middle, and a ＋ Photos tile at the end adds photo slides. The header buttons pack into two rows and the preview heading is hidden, so the card fits above the bar |
 | **Duplicate** | Inserts a copy after the current slide; appends ` (copy)` to the headline if there is one |
 | **Delete** | Removes the current slide; refuses to delete the last remaining slide |
 | **Download slides** (header) | Renders each slide to a 2160×2700 PNG (`<carousel>-slide-01.png`, …, or `carousel-slide-01.png` when opened locally) and downloads them one by one. In Nextcloud: Export ▸ Download slides |

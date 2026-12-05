@@ -952,8 +952,11 @@ function renderAiNotice() {
     ". This only reads metadata, so photos without these markers may still be AI.";
 }
 
+let railActiveShown = null;
 function renderRail() {
   const rail = document.getElementById("thumbnail-rail");
+  // On phones the rail scrolls sideways; rebuilding it would jump back to the start
+  const railScroll = rail.scrollLeft;
   rail.innerHTML = "";
 
   const duplicates = findDuplicatePhotos();
@@ -1060,6 +1063,25 @@ function renderRail() {
 
     rail.appendChild(item);
   });
+  // Shown only on phones, where the rail is the bar along the bottom and the slide buttons are out of reach
+  const addTile = document.createElement("button");
+  addTile.type = "button";
+  addTile.className = "rail-add-tile";
+  addTile.title = "Add photo slides after the open one";
+  addTile.innerHTML = `<span aria-hidden="true">＋</span>Photos`;
+  addTile.addEventListener("click", () => document.getElementById("new-slide-photo").click());
+  rail.appendChild(addTile);
+
+  rail.scrollLeft = railScroll;
+  // Moving to another slide brings its thumb to the middle of the bar; other changes leave the bar where it is
+  if (railActiveShown !== slides[activeIndex]) {
+    railActiveShown = slides[activeIndex];
+    const thumb = rail.querySelector(".thumb-item.is-active");
+    if (thumb && rail.scrollWidth > rail.clientWidth) {
+      rail.scrollTo({ left: thumb.offsetLeft - (rail.clientWidth - thumb.offsetWidth) / 2, behavior: railScroll ? "smooth" : "auto" });
+    }
+  }
+
   document.getElementById("rail-count").textContent = slides.length + " slides";
   renderSelectionBar();
 }
@@ -1092,7 +1114,7 @@ function endRailDrag() {
 // Finds the slot nearest the pointer. Uses offset metrics, which ignore the hover and dragging transforms.
 function findInsertionPoint(clientX, clientY) {
   const bounds = railElement.getBoundingClientRect();
-  const x = clientX - bounds.left;
+  const x = clientX - bounds.left + railElement.scrollLeft;
   const y = clientY - bounds.top;
   const thumbs = [...railElement.querySelectorAll(".thumb-item")];
   const verticalDistance = (thumb) => Math.max(thumb.offsetTop - y, y - (thumb.offsetTop + thumb.offsetHeight), 0);
@@ -2220,7 +2242,10 @@ function fitPreviewToWindow() {
   const card = document.getElementById("carousel-card");
   if (!card.offsetParent) return; // hidden, e.g. in review mode
   const top = card.getBoundingClientRect().top + window.scrollY;
-  const height = Math.max(PREVIEW_MIN_HEIGHT, window.innerHeight - top - PREVIEW_BOTTOM_GAP);
+  // On phones the slide bar covers the bottom of the window
+  const rail = document.getElementById("thumbnail-rail");
+  const dock = getComputedStyle(rail).position === "fixed" ? rail.offsetHeight : 0;
+  const height = Math.max(PREVIEW_MIN_HEIGHT, window.innerHeight - dock - top - PREVIEW_BOTTOM_GAP);
   document.documentElement.style.setProperty("--card-max-w", Math.floor(height * 0.8) + "px");
 }
 window.addEventListener("resize", fitPreviewToWindow);

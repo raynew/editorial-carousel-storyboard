@@ -16,7 +16,7 @@
   <div class="max-w-7xl mx-auto">
     <div class="flex flex-wrap items-center justify-between gap-5">
       <h1 class="display-serif font-bold leading-none text-xl">The Carousel Editor</h1>
-      <div class="flex flex-wrap items-center justify-end gap-4">
+      <div class="header-actions flex flex-wrap items-center justify-end gap-4">
         <p class="hidden xl:block text-[#c89834] text-xs uppercase tracking-[0.18em] font-extrabold">Instagram portrait 4 : 5</p>
         <button type="button" id="open-help" class="help-button" aria-label="Help: how to use the editor" title="Help (?)">?</button>
         <button type="button" id="open-review" class="action-button btn-outline-light" title="See the deck the way a reviewer will: read-only, one slide at a time">Review mode</button>
@@ -250,7 +250,7 @@
 
     <!-- RIGHT PANEL: Preview -->
     <aside id="preview-column" class="preview-area">
-      <div class="flex items-end justify-between gap-4 mb-5">
+      <div class="preview-heading flex items-end justify-between gap-4 mb-5">
         <div>
           <p class="text-[#1e8885] text-xs uppercase tracking-[0.18em] font-extrabold mb-2">Live composition</p>
           <h2 class="display-serif text-[#10191d] font-bold leading-tight text-2xl">4:5 carousel preview</h2>
@@ -299,6 +299,7 @@
           <p id="duplicate-text" class="flex-1 min-w-[12rem]"></p>
           <button type="button" id="delete-duplicates" class="shrink-0 rounded-md bg-[#9d382f] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#b65045]" title="Keeps the first slide with each photo and deletes the later ones">Delete duplicates</button>
         </div>
+        <!-- On phones this is a bar along the bottom of the window that scrolls sideways (see carousel.css) -->
         <div id="thumbnail-rail" class="relative flex flex-wrap gap-3 pb-3"></div>
         <!-- Below the thumbs, so appearing never shifts them under the pointer mid-selection -->
         <div id="selection-bar" class="hidden sticky bottom-3 z-10 flex flex-wrap items-center gap-2 mb-3 rounded-md bg-[#ead9aa] px-3 py-2 shadow-md">
