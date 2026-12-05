@@ -603,6 +603,14 @@ body.is-reviewing > :not(#review-mode) { display: none !important; }
 .nc-share-footnote { margin-top: 1rem; color: var(--muted); font-size: 0.78rem; }
 .action-button[hidden] { display: none; }
 
+/* Nextcloud: the open carousel's name, whether it's saved, and the Autosave switch */
+.save-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.6rem; }
+#save-state { color: #9fd6c2; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
+#save-state:empty { display: none; }
+#save-state.is-error { color: #f5b3a8; }
+.autosave-toggle { display: inline-flex; align-items: center; gap: 0.3rem; color: #d9e3de; font-size: 0.72rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.autosave-toggle input { width: 0.9rem; height: 0.9rem; accent-color: var(--teal); }
+
 /* PHONES: the slide rail becomes a bar along the bottom of the window, scrolling sideways in carousel order, so
    the slides are always in reach under the preview. The rail ends with a tile that adds photo slides. */
 .rail-add-tile { display: none; }
@@ -663,5 +671,5 @@ body.is-reviewing > :not(#review-mode) { display: none !important; }
   header .action-button { padding: 0.48rem 0.75rem; font-size: 0.72rem; }
   header .action-button.final-action { margin-left: 0; padding: 0.52rem 0.85rem; font-size: 0.72rem; box-shadow: 0 0 0 3px rgba(200, 152, 52, 0.28); }
   header .help-button { width: 1.95rem; height: 1.95rem; }
-  #nextcloud-file { flex-basis: 100%; max-width: none; }
+  .save-status { flex-basis: 100%; }
 }

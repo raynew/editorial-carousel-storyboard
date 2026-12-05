@@ -1182,6 +1182,7 @@ function applyTextLayout() {
 }
 
 function updateInterface() {
+  scheduleAutosave();
   normalizeNumbers();
   fillEditor();
   paintCard(slides[activeIndex]);
@@ -2282,13 +2283,90 @@ const guest = host.host === "nextcloud-guest" ? {
 } : null;
 
 // Leaving with unsaved changes asks first. What was last opened or saved is kept as text to compare with.
+// A save passes in the text it sent, so changes made while it uploaded still count as unsaved.
 let savedSnapshot = null;
-function markSaved() {
-  savedSnapshot = JSON.stringify(slides);
+function markSaved(snapshot = JSON.stringify(slides)) {
+  savedSnapshot = snapshot;
+}
+function hasUnsavedChanges() {
+  return savedSnapshot !== null && savedSnapshot !== JSON.stringify(slides);
 }
 window.addEventListener("beforeunload", (e) => {
-  if ((nextcloud || guest) && savedSnapshot !== null && savedSnapshot !== JSON.stringify(slides)) e.preventDefault();
+  if ((nextcloud || guest) && hasUnsavedChanges()) e.preventDefault();
 });
+
+// Saves run one at a time, so an autosave and a press of Save never both send the same version tag
+let saveQueue = Promise.resolve();
+function saveSerially(save) {
+  const run = saveQueue.then(save);
+  saveQueue = run.catch(() => {});
+  return run;
+}
+
+// AUTOSAVE: once a carousel has been saved (or, for a guest, opened through an edit link), changes save themselves
+// a few seconds after the last one. Saving sends the whole carousel, photos included, so it waits for a pause rather
+// than saving on every keystroke, and only when something actually changed. It can be turned off in the header.
+var autosaveTimer = null; // var, not let: updateInterface() may call scheduleAutosave() before this line has run
+const AUTOSAVE_DELAY = 3000;
+const AUTOSAVE_RETRY = 30000;
+const autosave = { on: localStorage.getItem("carousel-autosave") !== "off", failed: false };
+const saveState = document.getElementById("save-state");
+
+function canAutosave() {
+  return autosave.on && savedSnapshot !== null && (guest ? !!guest.etag : !!(nextcloud && nextcloud.file));
+}
+
+function scheduleAutosave(delay = AUTOSAVE_DELAY) {
+  if (!document.documentElement.dataset.host?.startsWith("nextcloud")) return;
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(runAutosave, delay);
+}
+
+function showSaveState(text, isError = false) {
+  saveState.textContent = text;
+  saveState.classList.toggle("is-error", isError);
+}
+
+async function runAutosave() {
+  clearTimeout(autosaveTimer);
+  if (!canAutosave()) return;
+  // Waits while a dialog is open (it may be the conflict question from a save already under way)
+  if (ncDialog.open) return scheduleAutosave();
+  if (!hasUnsavedChanges()) return;
+  try {
+    showSaveState("Saving…");
+    const saved = await saveSerially(() => (guest ? guestSave({ quiet: true }) : saveToNextcloud({ quiet: true })));
+    autosave.failed = false;
+    if (saved === false) showSaveState(hasUnsavedChanges() ? "Not saved" : "");
+  } catch (err) {
+    console.error(err);
+    showSaveState("Couldn't autosave", true);
+    // Says why once, not on every retry
+    if (!autosave.failed) setMessage("Error: " + err.message + " Autosave tries again shortly.");
+    autosave.failed = true;
+    scheduleAutosave(AUTOSAVE_RETRY);
+  }
+}
+
+function savedAt() {
+  return "Saved " + new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+if (nextcloud || guest) {
+  // Any edit: typing, picking, clicking a button, dragging the photo or a slide
+  ["input", "change", "click", "pointerup", "drop", "wheel"].forEach((type) => document.addEventListener(type, () => scheduleAutosave(), { capture: true, passive: true }));
+  // Leaving the tab (or locking a phone) saves straight away rather than waiting
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") runAutosave(); });
+  const toggle = document.getElementById("autosave-toggle");
+  toggle.checked = autosave.on;
+  toggle.addEventListener("change", () => {
+    autosave.on = toggle.checked;
+    localStorage.setItem("carousel-autosave", autosave.on ? "on" : "off");
+    showSaveState(autosave.on ? "" : "Autosave off");
+    if (autosave.on) runAutosave();
+  });
+  if (!autosave.on) showSaveState("Autosave off");
+}
 
 // A file's version tag from a response. The web server's compression can add -zstd, -gzip or -br to it, which
 // Nextcloud wouldn't recognise when it comes back in If-Match.
@@ -2418,7 +2496,7 @@ async function askSavePath() {
   return `${nextcloud.folder}/${name}${PROJECT_EXTENSION}`;
 }
 
-async function saveToNextcloud({ askName = false } = {}) {
+async function saveToNextcloud({ askName = false, quiet = false } = {}) {
   let path = nextcloud.file;
   if (!path || askName) {
     path = await askSavePath();
@@ -2433,11 +2511,11 @@ async function saveToNextcloud({ askName = false } = {}) {
       if (replace !== "replace") return false;
     }
   }
-  setMessage("Saving to Nextcloud…");
+  if (!quiet) setMessage("Saving to Nextcloud…");
   const folder = await dav("MKCOL", nextcloud.folder);
   // 405 means the folder is already there
   if (!folder.ok && folder.status !== 405) throw new Error(`Couldn't create your ${nextcloud.folder} folder (${folder.status}).`);
-  const body = JSON.stringify(slides, null, 2);
+  const body = JSON.stringify(slides);
   // Saving over the open file only if it's still the version opened here; a guest may have saved since
   const checked = path === nextcloud.file && nextcloud.etag;
   let saved = await dav("PUT", path, { body, headers: { "Content-Type": "application/json", ...(checked ? { "If-Match": nextcloud.etag } : {}) } });
@@ -2454,10 +2532,11 @@ async function saveToNextcloud({ askName = false } = {}) {
   }
   if (!saved.ok) throw new Error(`Couldn't save the carousel (${saved.status}).`);
   nextcloud.etag = etagOf(saved);
-  markSaved();
+  markSaved(body);
   nextcloud.file = path;
   showNextcloudFile();
-  setMessage(`Saved "${projectName(path)}" to ${nextcloud.folder}.`);
+  showSaveState(savedAt());
+  if (!quiet) setMessage(`Saved "${projectName(path)}" to ${nextcloud.folder}.${autosave.on ? " Changes now save automatically." : ""}`);
   return true;
 }
 
@@ -2504,6 +2583,7 @@ async function loadFromNextcloud(path) {
   showNextcloudFile();
   replaceSlides(opened);
   markSaved();
+  showSaveState("");
   setMessage(`Opened "${projectName(path)}".`);
 }
 
@@ -2531,6 +2611,10 @@ async function openLibrary() {
   const body = el("div", "nc-library-wrap");
   renderLibrary(body, files, links);
   const choice = await askDialog({ title: "Your carousels", body: [body], actions: [{ label: "Close", value: "" }], wide: true });
+  if (choice.startsWith("open:")) {
+    await runAutosave();
+    await saveQueue;
+  }
   if (choice.startsWith("open:")) await loadFromNextcloud(`${nextcloud.folder}/${choice.slice(5)}`);
 }
 
@@ -2860,15 +2944,15 @@ function guestPut(body, checked) {
   });
 }
 
-async function guestSave() {
-  setMessage("Saving…");
-  const body = JSON.stringify(slides, null, 2);
+async function guestSave({ quiet = false } = {}) {
+  if (!quiet) setMessage("Saving…");
+  const body = JSON.stringify(slides);
   let response = await guestPut(body, true);
   if (response.status === 409) {
     setMessage("");
     const choice = await askAboutConflict();
-    if (choice === "reload") return loadGuestProject();
-    if (choice !== "overwrite") return;
+    if (choice === "reload") { await loadGuestProject(); return false; }
+    if (choice !== "overwrite") return false;
     setMessage("Saving…");
     response = await guestPut(body, false);
   }
@@ -2878,8 +2962,10 @@ async function guestSave() {
     throw new Error(`Couldn't save. ${reason}`);
   }
   guest.etag = data && data.etag ? `"${data.etag}"` : etagOf(response);
-  markSaved();
-  setMessage(`Saved "${guest.title}". Whoever shared it sees your changes.`);
+  markSaved(body);
+  showSaveState(savedAt());
+  if (!quiet) setMessage(`Saved "${guest.title}". Whoever shared it sees your changes.`);
+  return true;
 }
 
 // Runs one of the Nextcloud actions, showing any failure under the editor
@@ -2933,9 +3019,9 @@ if (nextcloud) {
   ]);
   document.getElementById("export-to-nextcloud").addEventListener("click", nextcloudAction(exportSlidesToNextcloud));
   document.getElementById("nextcloud-open").addEventListener("click", nextcloudAction(openLibrary));
-  document.getElementById("nextcloud-save").addEventListener("click", nextcloudAction(() => saveToNextcloud()));
+  document.getElementById("nextcloud-save").addEventListener("click", nextcloudAction(() => saveSerially(() => saveToNextcloud())));
   document.getElementById("nextcloud-share").addEventListener("click", nextcloudAction(getReviewLink));
-  saveOnCtrlS(() => saveToNextcloud());
+  saveOnCtrlS(() => saveSerially(() => saveToNextcloud()));
 }
 
 if (guest) {
@@ -2953,8 +3039,8 @@ if (guest) {
   file.title = "You're editing a carousel shared with you. Save sends your changes back to whoever shared it.";
   document.getElementById("nextcloud-save").title = "Save your changes to the shared carousel";
   document.title = `${guest.title} · Carousel editor`;
-  document.getElementById("nextcloud-save").addEventListener("click", nextcloudAction(guestSave));
-  saveOnCtrlS(guestSave);
+  document.getElementById("nextcloud-save").addEventListener("click", nextcloudAction(() => saveSerially(guestSave)));
+  saveOnCtrlS(() => saveSerially(guestSave));
 }
 
 window.addEventListener("DOMContentLoaded", () => {

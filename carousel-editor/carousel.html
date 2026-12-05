@@ -22,7 +22,11 @@
         <button type="button" id="open-review" class="action-button btn-outline-light" title="See the deck the way a reviewer will: read-only, one slide at a time">Review mode</button>
         <!-- Shown only when the editor runs in the Nextcloud app -->
         <div id="nextcloud-bar" class="hidden flex-wrap items-center justify-end gap-2">
-          <span id="nextcloud-file" class="max-w-[16rem] truncate text-xs font-bold text-[#d9e3de]" aria-live="polite">Not saved yet</span>
+          <span class="save-status">
+            <span id="nextcloud-file" class="max-w-[16rem] truncate text-xs font-bold text-[#d9e3de]">Not saved yet</span>
+            <span id="save-state" aria-live="polite"></span>
+            <label class="autosave-toggle" title="Once the carousel is saved, changes save themselves a few seconds after you stop"><input type="checkbox" id="autosave-toggle"> Autosave</label>
+          </span>
           <button type="button" id="nextcloud-open" class="action-button btn-outline-light" title="Your saved carousels and their review links">Carousels</button>
           <button type="button" id="nextcloud-save" class="action-button btn-outline-light" title="Save this carousel to your Carousels folder">Save</button>
           <button type="button" id="nextcloud-share" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]" title="Save, then get a view-only link, or a link that lets someone edit">Share</button>
