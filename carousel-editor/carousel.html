@@ -200,7 +200,7 @@
             <label class="block text-sm font-bold text-[#10191d] mb-2" for="text-font">Headline & body font</label>
             <select id="text-font" class="field-control"></select>
           </div>
-          <button type="button" id="reset-text-positions" class="action-button border border-[#0c3150]/30 text-[#0c3150] bg-white hover:bg-[#f7f0df]">Reset text positions</button>
+          <button type="button" id="reset-text-positions" class="action-button border border-[#0c3150]/30 text-[#0c3150] bg-white hover:bg-[#f7f0df]">Reset text</button>
         </div>
 
         <div class="mt-4 flex items-center justify-between">
@@ -238,7 +238,10 @@
             <input id="headline" class="field-control" type="text">
           </div>
           <div class="mt-4">
-            <label class="block text-sm font-bold mb-2">Body copy (Supports line breaks)</label>
+            <div class="flex items-center justify-between gap-3 mb-2">
+              <label class="block text-sm font-bold" for="body-copy">Body copy (Supports line breaks)</label>
+              <button type="button" id="fill-body" class="shrink-0 text-xs font-bold text-[#0c3150] hover:underline" title="Makes the body text as big as fits on the slide">Fill slide</button>
+            </div>
             <textarea id="body-copy" class="field-control"></textarea>
           </div>
           <div class="mt-4">
@@ -412,7 +415,8 @@
           <li>Drag the photo in the preview to move it. To crop in closer, pinch on a trackpad or touch screen, hold <kbd>Ctrl</kbd>/<kbd>⌘</kbd> and scroll over the photo, or use the <strong>Zoom</strong> slider (up to 400%). Double-click the photo to zoom back out. <strong>Whole photo</strong> shows the photo uncropped, with paper around it. The download crops the same way.</li>
           <li>Drag a photo on the preview to change how it's cropped.</li>
           <li><strong>Hide all text</strong> hides the slide's words. Untick it to see and edit the text fields.</li>
-          <li>Drag any text on the preview to move it. Double-click a piece to put it back, or use <strong>Reset text positions</strong>.</li>
+          <li>Drag any text on the preview to put it anywhere. Drag its round handle to make it bigger or smaller. Double-click a piece to put it back, or use <strong>Reset text</strong>.</li>
+          <li>For a slide of just body text, add a <strong>＋ Text slide</strong>, leave the headline empty and type. Long text shrinks to fit, and <strong>Fill slide</strong> makes it as big as the slide allows.</li>
         </ul>
       </section>
       <section>

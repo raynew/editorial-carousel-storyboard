@@ -43,6 +43,7 @@ Each item in the `slides` array is one card:
 | `borderColor` | Inner border line colour: `gold` (default), `cream`, `white`, `black`, `teal`, `blue` |
 | `aiFlags` / `aiFlags2` | Reasons the metadata of photo 1 / photo 2 gives for generative AI use, e.g. `["Midjourney"]`. Empty when none were found |
 | `textOffsets` | Where each text piece was dragged, e.g. `{ "headline": { "x": 0, "y": 12.5 } }`, as % of card width (x) and height (y) |
+| `textScales` | How much each text piece was resized, e.g. `{ "body": 1.8 }`; 1 is standard. The headline and body are shown smaller than this when they would not fit |
 
 Older backups without these fields open with the defaults.
 
@@ -98,7 +99,9 @@ The textures (cream paper, watercolour wash, riso glow, gold-vein marble, terraz
 
 ### Moving text
 
-Drag any text piece on the preview to move it. It can't be dragged off the card. Double-click a piece, or use **Reset text positions**, to put it back. Offsets are stored per slide in `textOffsets` and applied to the export.
+Drag any text piece on the preview to put it anywhere, over the card's edge too; a part always stays on the card to take hold of. The round handle on the piece last clicked (or being typed in) resizes it. Double-click a piece, or use **Reset text**, for its standard place and size. These are stored per slide in `textOffsets` and `textScales` and applied to the export.
+
+`fitText` runs on every paint and shrinks the headline, then the body, until the text column fits the slide, so long text isn't cut off. **Fill slide** stores the maximum scale for the body and leaves `fitText` to bring it down, so it keeps filling the slide as the text changes. On a text-only slide, empty pieces take no space, so body text alone can use the whole slide.
 
 ### Preview size
 

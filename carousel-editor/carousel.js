@@ -424,6 +424,19 @@ function setTextOffset(slide, key, offset) {
   slide.textOffsets = { ...(slide.textOffsets || {}), [key]: { x: Math.round(offset.x * 100) / 100, y: Math.round(offset.y * 100) / 100 } };
 }
 
+// How much bigger or smaller than standard a text piece is. Set by dragging its stretch handle.
+const MIN_TEXT_SCALE = 0.3;
+const MAX_TEXT_SCALE = 10;
+function getTextScale(slide, key) {
+  const scale = Number(slide.textScales?.[key]);
+  return Number.isFinite(scale) && scale > 0 ? Math.max(MIN_TEXT_SCALE, Math.min(MAX_TEXT_SCALE, scale)) : 1;
+}
+
+// A fresh object for the same reason as setTextOffset
+function setTextScale(slide, key, scale) {
+  slide.textScales = { ...(slide.textScales || {}), [key]: Math.round(scale * 1000) / 1000 };
+}
+
 function textTransform(offset) {
   // The card is 4:5, so 1% of its height is 1.25% of its width
   return offset.x || offset.y ? `translate(${offset.x}cqw, ${offset.y * 1.25}cqw)` : "";
@@ -735,24 +748,137 @@ function paintCard(slide, card = document.getElementById("carousel-card")) {
   TEXT_KEYS.forEach((key) => {
     const element = content.querySelector(`[data-text-key="${key}"]`);
     element.style.transform = textTransform(getTextOffset(slide, key));
-    element.title = element.textContent ? "Drag to move. Double-click to put it back." : "";
+    element.title = element.textContent ? "Drag to move. Drag the round handle to resize. Double-click to put it back." : "";
   });
+  fitText(slide, card);
+  if (card.id === "carousel-card") placeTextHandle();
 }
 
-// Drag any text piece around the card. It stays inside the card, and double-clicking puts it back.
+// The biggest scale from MIN_TEXT_SCALE to max that passes the test, left set on the element
+function largestScale(element, max, passes) {
+  const set = (scale) => element.style.setProperty("--piece-scale", scale);
+  let low = MIN_TEXT_SCALE;
+  let high = max;
+  for (let i = 0; i < 12; i++) {
+    const middle = (low + high) / 2;
+    set(middle);
+    if (passes()) low = middle;
+    else high = middle;
+  }
+  set(low);
+  return low;
+}
+
+// Sizes every text piece, shrinking the headline and body when they'd run off the slide, so long text always fits
+function fitText(slide, card) {
+  const content = card.querySelector(".card-content");
+  const piece = (key) => content.querySelector(`[data-text-key="${key}"]`);
+  TEXT_KEYS.forEach((key) => piece(key).style.setProperty("--piece-scale", getTextScale(slide, key)));
+  if (slide.hideText || !content.clientHeight) return; // nothing showing to measure
+
+  const [column, footer] = content.children;
+  const padding = getComputedStyle(content);
+  const room = content.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
+  const fit = (key) => {
+    const element = piece(key);
+    const scale = getTextScale(slide, key);
+    if (!element.textContent) return;
+    // Enlarged text stops growing when its longest word is as wide as the slide, rather than breaking the word
+    const passes = () => column.offsetHeight + footer.offsetHeight <= room + 1
+      && (parseFloat(element.style.getPropertyValue("--piece-scale")) <= 1 || element.scrollWidth <= element.clientWidth + 1);
+    element.style.overflowWrap = "normal";
+    if (!passes()) largestScale(element, scale, passes);
+    element.style.overflowWrap = "";
+  };
+  const body = piece("body");
+  body.style.display = "none"; // the headline gets its size first, and the body has the room that's left
+  fit("headline");
+  body.style.display = "";
+  fit("body");
+}
+
+// Fonts arrive after the first paint and change how much fits
+document.fonts.addEventListener("loadingdone", () => {
+  if (review.active) renderReview();
+  else paintCard(slides[activeIndex]);
+});
+
+// THE STRETCH HANDLE: a round grip on the edge of the text piece last clicked, or whose field is being typed in.
+// Dragging it makes the text bigger or smaller, up to filling the slide.
+let handleKey = null;
+const textHandle = document.createElement("div");
+textHandle.className = "text-handle";
+textHandle.title = "Drag to make this text bigger or smaller";
+textHandle.hidden = true;
+document.getElementById("carousel-card").appendChild(textHandle);
+
+const cardPiece = (key) => document.querySelector(`#carousel-card [data-text-key="${key}"]`);
+// The caption and call to action sit on the bottom of the slide and grow upwards, so their grip is on top
+const growsUp = (key) => key === "caption" || key === "cta";
+
+function placeTextHandle() {
+  const slide = slides[activeIndex];
+  textHandle.hidden = !handleKey || !slide[handleKey] || !!slide.hideText;
+  if (textHandle.hidden) return;
+  const card = document.getElementById("carousel-card").getBoundingClientRect();
+  const bounds = cardPiece(handleKey).getBoundingClientRect();
+  const inside = (value, size) => Math.max(14, Math.min(size - 14, value));
+  textHandle.style.left = inside((bounds.left + bounds.right) / 2 - card.left, card.width) + "px";
+  textHandle.style.top = inside((growsUp(handleKey) ? bounds.top : bounds.bottom) - card.top, card.height) + "px";
+}
+
+function showTextHandle(key) {
+  handleKey = key;
+  placeTextHandle();
+}
+
+(() => {
+  let drag = null;
+  textHandle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    const slide = slides[activeIndex];
+    // On a text-only slide the headline and body are centred and grow both ways, so the edge moves half as fast
+    const centred = slide.layout === "text-only" && (handleKey === "headline" || handleKey === "body");
+    drag = { pointerId: event.pointerId, key: handleKey, y: event.clientY, height: cardPiece(handleKey).offsetHeight, rate: (centred ? 2 : 1) * (growsUp(handleKey) ? -1 : 1) };
+    textHandle.setPointerCapture(event.pointerId);
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  textHandle.addEventListener("pointermove", (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const slide = slides[activeIndex];
+    const element = cardPiece(drag.key);
+    const height = Math.max(4, drag.height + (event.clientY - drag.y) * drag.rate);
+    setTextScale(slide, drag.key, largestScale(element, MAX_TEXT_SCALE, () => element.offsetHeight <= height));
+    paintCard(slide);
+    // Keep the size that fitted, so dragging back responds at once
+    setTextScale(slide, drag.key, parseFloat(element.style.getPropertyValue("--piece-scale")));
+  });
+  const finish = (event) => { if (drag && event.pointerId === drag.pointerId) drag = null; };
+  textHandle.addEventListener("pointerup", finish);
+  textHandle.addEventListener("pointercancel", finish);
+})();
+
+// Drag any text piece anywhere on the card, over an edge too. Enough stays on the card to take hold of again.
+// Double-clicking puts it back at its standard place and size.
 function enableTextDragging(element) {
   const key = element.dataset.textKey;
   let drag = null;
   element.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || !element.textContent) return;
     const card = document.getElementById("carousel-card").getBoundingClientRect();
-    const bounds = element.getBoundingClientRect();
+    // The words themselves: the box around a short headline is nearly as wide as the card
+    const words = document.createRange();
+    words.selectNodeContents(element);
+    const bounds = words.getBoundingClientRect();
+    const keepX = Math.min(bounds.width, card.width * 0.12);
+    const keepY = Math.min(bounds.height, card.height * 0.06);
+    showTextHandle(key);
     drag = {
       pointerId: event.pointerId, x: event.clientX, y: event.clientY, card,
       offset: getTextOffset(slides[activeIndex], key),
-      // How far the piece can travel before an edge leaves the card
-      minX: card.left - bounds.left, maxX: card.right - bounds.right,
-      minY: card.top - bounds.top, maxY: card.bottom - bounds.bottom
+      minX: card.left + keepX - bounds.right, maxX: card.right - keepX - bounds.left,
+      minY: card.top + keepY - bounds.bottom, maxY: card.bottom - keepY - bounds.top
     };
     element.setPointerCapture(event.pointerId);
     element.classList.add("is-dragging");
@@ -761,12 +887,13 @@ function enableTextDragging(element) {
   });
   element.addEventListener("pointermove", (event) => {
     if (!drag || event.pointerId !== drag.pointerId) return;
-    const limit = (value, min, max) => min > max ? 0 : Math.max(min, Math.min(max, value));
+    const limit = (value, min, max) => Math.max(min, Math.min(max, value));
     const dx = limit(event.clientX - drag.x, drag.minX, drag.maxX);
     const dy = limit(event.clientY - drag.y, drag.minY, drag.maxY);
     const slide = slides[activeIndex];
     setTextOffset(slide, key, { x: drag.offset.x + dx / drag.card.width * 100, y: drag.offset.y + dy / drag.card.height * 100 });
     element.style.transform = textTransform(getTextOffset(slide, key));
+    placeTextHandle();
   });
   const finishDrag = (event) => {
     if (!drag || event.pointerId !== drag.pointerId) return;
@@ -778,6 +905,7 @@ function enableTextDragging(element) {
   element.addEventListener("dblclick", () => {
     const slide = slides[activeIndex];
     setTextOffset(slide, key, { x: 0, y: 0 });
+    setTextScale(slide, key, 1);
     paintCard(slide);
   });
 }
@@ -786,8 +914,28 @@ document.querySelectorAll("#carousel-card .text-drag").forEach(enableTextDraggin
 
 document.getElementById("reset-text-positions").addEventListener("click", () => {
   slides[activeIndex].textOffsets = {};
+  slides[activeIndex].textScales = {};
   paintCard(slides[activeIndex]);
-  setMessage("Text moved back to its standard positions on this slide.");
+  setMessage("Text is back to its standard positions and sizes on this slide.");
+});
+
+// Typing in a field puts the handle on that piece; pressing on the photo takes it away
+TEXT_KEYS.forEach((key) => ["focus", "input"].forEach((type) => fields[key].addEventListener(type, () => {
+  if (fields[key].value) showTextHandle(key); // an empty field has nothing to resize
+})));
+document.getElementById("carousel-card").addEventListener("pointerdown", (event) => {
+  if (event.target !== textHandle && !event.target.closest(".text-drag")) showTextHandle(null);
+});
+
+// Asks for the biggest size there is; fitText() brings it down to what fits, now and as the text changes
+document.getElementById("fill-body").addEventListener("click", () => {
+  const slide = slides[activeIndex];
+  if (!slide.body) return setMessage("Type some body text first.");
+  setTextOffset(slide, "body", { x: 0, y: 0 });
+  setTextScale(slide, "body", MAX_TEXT_SCALE);
+  handleKey = "body";
+  paintCard(slide);
+  setMessage("Body text fills the space on this slide, and resizes as you type.");
 });
 
 // Drag the photo to move it; pinch (two fingers), or Ctrl/⌘ + scroll, to zoom; double-click to zoom back out
@@ -975,7 +1123,7 @@ function renderRail() {
     const thumbPosition = getPhotoPosition(slide);
     const thumbWallpaper = getWallpaperKey(slide);
     let bgStyle = thumbWallpaper ? `background-image: url(${getWallpaperThumb(thumbWallpaper)});` : slide.imageUrl ? `background-image: url(${slide.imageUrl}); background-position: ${thumbPosition.x}% ${thumbPosition.y}%;${photoBackgroundSize(slide, false, 0.8) ? ` background-size: ${photoBackgroundSize(slide, false, 0.8)};` : ""}` : `background: #0c3150;`;
-    const thumbText = slide.headline || slide.stage || "Slide " + (index + 1);
+    const thumbText = slide.headline || slide.stage || (slide.layout === "text-only" && (slide.body || "").trim().slice(0, 60)) || "Slide " + (index + 1);
     
     item.innerHTML = `<span class="thumb-photo fit-${thumbWallpaper ? "cover" : slide.imageFit}" style="${bgStyle}"></span>
                       <span class="thumb-copy">
@@ -1633,7 +1781,7 @@ document.getElementById("add-text-slide").addEventListener("click", () => {
   activeIndex++;
   updateInterface();
   fields.headline.focus();
-  setMessage("Text slide added. Type your headline, and pick a wallpaper above.");
+  setMessage("Text slide added. Type a headline, or just body text, and pick a wallpaper above.");
 });
 
 document.getElementById("inline-previous").addEventListener("click", () => {
@@ -1919,6 +2067,7 @@ async function measureSlideText(slide, targetW) {
       const style = getComputedStyle(element);
       return document.fonts.load(`${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`).catch(() => {});
     }));
+    fitText(slide, card); // again, now the card has its export size and fonts
 
     const cardBounds = card.getBoundingClientRect();
     const scale = targetW / cardBounds.width;
@@ -2077,6 +2226,7 @@ const review = { active: false, index: 0, fromEditor: false };
 const reviewElement = document.getElementById("review-mode");
 const reviewCard = document.getElementById("carousel-card").cloneNode(true);
 reviewCard.removeAttribute("id");
+reviewCard.querySelector(".text-handle").remove();
 reviewCard.querySelectorAll("[id]").forEach((element) => element.removeAttribute("id"));
 document.getElementById("review-card-wrap").appendChild(reviewCard);
 

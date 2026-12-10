@@ -45,6 +45,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 .field-control:hover { border-color: var(--teal); }
 textarea.field-control { min-height: 84px; resize: vertical; }
+#body-copy { field-sizing: content; max-height: 60vh; }
 
 .action-button {
   display: inline-flex;
@@ -129,6 +130,12 @@ textarea.field-control { min-height: 84px; resize: vertical; }
 .layout-text-only .photo-surface,
 .layout-text-only .photo-surface-2 { display: none; }
 .layout-text-only .card-content > div:first-child { margin-block: auto; }
+/* Pieces left empty give their space to the rest, so body text alone can use the whole slide */
+.layout-text-only .card-headline:empty { display: none; }
+.layout-text-only .card-headline:empty + .card-body { max-width: 100%; }
+.layout-text-only .card-body { min-height: 0; }
+.layout-text-only .card-meta-row:not(:has(> :not(:empty))),
+.layout-text-only .card-footer-row:not(:has(> :not(:empty))) { min-height: 0; margin: 0; }
 
 .wallpaper-swatch {
   position: relative;
@@ -182,7 +189,7 @@ textarea.field-control { min-height: 84px; resize: vertical; }
   min-height: 2.88em; 
   max-width: 92%;
   font-family: var(--text-font, "Playfair Display", serif);
-  font-size: calc(3.6 * var(--u) * var(--font-scale, 1));
+  font-size: calc(3.6 * var(--u) * var(--font-scale, 1) * var(--piece-scale, 1));
   font-weight: var(--head-weight, 700);
   line-height: var(--head-line, 0.96);
   letter-spacing: var(--head-tracking, -0.05em);
@@ -193,7 +200,8 @@ textarea.field-control { min-height: 84px; resize: vertical; }
   min-height: 4.65em; 
   max-width: 90%;
   font-family: var(--text-font, "Playfair Display", serif);
-  font-size: calc(1.25 * var(--u) * var(--font-scale, 1));
+  font-size: calc(1.25 * var(--u) * var(--font-scale, 1) * var(--piece-scale, 1));
+  overflow-wrap: anywhere;
   font-weight: var(--body-weight, 400);
   line-height: var(--body-line, 1.5);
   letter-spacing: var(--body-tracking, 0.02em);
@@ -211,7 +219,7 @@ textarea.field-control { min-height: 84px; resize: vertical; }
 
 /* Text pieces can be dragged around the card. Empty ones stay click-through so they never block photo dragging. */
 .text-drag:not(:empty) { pointer-events: auto; cursor: move; touch-action: none; user-select: none; }
-.card-cta { max-width: 45%; text-align: right; font-size: calc(0.75 * var(--u)); line-height: 1.3333; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; }
+.card-cta { max-width: 45%; text-align: right; font-size: calc(0.75 * var(--u) * var(--piece-scale, 1)); line-height: 1.3333; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; }
 
 /* The hidden copy of the card the export measures text from */
 #app-version { position: fixed; right: 8px; bottom: 6px; z-index: 50; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 999px; background: rgba(255, 250, 240, 0.85); color: #617078; }
@@ -219,6 +227,10 @@ textarea.field-control { min-height: 84px; resize: vertical; }
 .export-measure .photo-surface, .export-measure .photo-surface-2 { display: none !important; }
 
 .text-drag:not(:empty):hover, .text-drag.is-dragging { outline: 1px dashed currentColor; outline-offset: 4px; }
+
+.text-handle { position: absolute; z-index: 4; width: 20px; height: 20px; margin: -10px 0 0 -10px; border: 3px solid #fffaf0; border-radius: 999px; background: var(--teal); box-shadow: 0 2px 8px rgba(7, 25, 38, 0.5); cursor: ns-resize; touch-action: none; }
+.text-handle::before { content: ""; position: absolute; inset: -12px; border-radius: 999px; } /* easier to hit with a finger */
+.text-handle[hidden] { display: none; }
 
 .overlay-none { background: transparent; }
 .overlay-dark { background: linear-gradient(180deg, rgba(7, 25, 38, 0.3) 0%, rgba(7, 25, 38, 0.85) 100%); color: var(--paper); }
@@ -246,21 +258,21 @@ textarea.field-control { min-height: 84px; resize: vertical; }
 }
 
 .card-kicker {
-  font-size: calc(0.78 * var(--u));
+  font-size: calc(0.78 * var(--u) * var(--piece-scale, 1));
   text-transform: uppercase;
   font-weight: 800;
   letter-spacing: 0.17em;
 }
 
 .card-number {
-  font-size: calc(0.78 * var(--u));
+  font-size: calc(0.78 * var(--u) * var(--piece-scale, 1));
   font-weight: 800;
   letter-spacing: 0.13em;
 }
 
 .card-caption {
   max-width: 78%;
-  font-size: calc(0.72 * var(--u));
+  font-size: calc(0.72 * var(--u) * var(--piece-scale, 1));
   line-height: 1.45;
   letter-spacing: 0.04em;
   text-transform: uppercase;
