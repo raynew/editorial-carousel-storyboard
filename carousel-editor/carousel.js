@@ -498,6 +498,24 @@ Object.entries(FONTS).reduce((groups, [key, font]) => {
   return groups;
 }, {});
 
+// THE WATERMARK: a source credit at the bottom of every slide, so a reshared slide still says where it came from.
+// Each slide stores the text (missing or empty is none), but it's one setting for the whole carousel. The last choice
+// is remembered in this browser for new carousels.
+const DEFAULT_WATERMARK = "@akingkind";
+const watermarkFields = { on: document.getElementById("watermark-on"), text: document.getElementById("watermark-text") };
+
+function getWatermark(slide) { return typeof slide.watermark === "string" ? slide.watermark.trim() : ""; }
+
+// What the controls say, for slides being added
+function currentWatermark() { return watermarkFields.on.checked ? safeText(watermarkFields.text.value) : ""; }
+
+try {
+  const saved = JSON.parse(localStorage.getItem("carousel-watermark")) || {};
+  watermarkFields.on.checked = saved.on === true;
+  watermarkFields.text.value = safeText(saved.text) || DEFAULT_WATERMARK;
+} catch { /* unreadable: keep the defaults */ }
+slides.forEach((slide) => { slide.watermark = currentWatermark(); });
+
 function safeText(value) { return String(value || "").trim(); }
 
 function clampPosition(value) {
@@ -700,6 +718,11 @@ function fillEditor() {
   // "None" is stored as hideBorder, keeping the colour for when the border comes back
   fields.borderColor.value = slide.hideBorder ? "none" : BORDER_COLORS[slide.borderColor] ? slide.borderColor : "gold";
   
+  if (document.activeElement !== watermarkFields.text) { // never rewrite it mid-word
+    watermarkFields.on.checked = !!getWatermark(slide);
+    if (getWatermark(slide)) watermarkFields.text.value = getWatermark(slide);
+  }
+  
   updatePhotoControls(slide);
   
   document.getElementById("image-upload").value = ""; 
@@ -775,6 +798,9 @@ function paintCard(slide, card = document.getElementById("carousel-card")) {
     element.title = element.textContent ? "Drag to move. Side grips change the box's width, the round handle the text size. Double-click to put it back." : "";
   });
   fitText(slide, card);
+  const watermark = card.querySelector(".card-watermark");
+  watermark.textContent = getWatermark(slide);
+  watermark.hidden = !watermark.textContent;
   if (card.id === "carousel-card") placeTextHandle();
 }
 
@@ -1483,6 +1509,29 @@ fields.borderColor.addEventListener("change", () => {
   setMessage(value === "none" ? `Border removed from all ${slides.length} slides.` : `Border set to ${fields.borderColor.selectedOptions[0].textContent.toLowerCase()} on all ${slides.length} slides.`);
 });
 
+function setWatermark() {
+  const text = currentWatermark();
+  slides.forEach((slide) => { slide.watermark = text; });
+  localStorage.setItem("carousel-watermark", JSON.stringify({ on: watermarkFields.on.checked, text: safeText(watermarkFields.text.value) }));
+  paintCard(slides[activeIndex]);
+}
+watermarkFields.on.addEventListener("change", () => {
+  if (!safeText(watermarkFields.text.value)) watermarkFields.text.value = DEFAULT_WATERMARK;
+  setWatermark();
+  setMessage(watermarkFields.on.checked ? `${currentWatermark()} added to the bottom of all ${slides.length} slides.` : `Watermark removed from all ${slides.length} slides.`);
+});
+// Typing a name is asking for it to show
+watermarkFields.text.addEventListener("input", () => {
+  watermarkFields.on.checked = true;
+  setWatermark();
+});
+watermarkFields.text.addEventListener("change", () => {
+  if (safeText(watermarkFields.text.value)) return;
+  watermarkFields.text.value = DEFAULT_WATERMARK; // cleared: back to the usual name, switched off
+  watermarkFields.on.checked = false;
+  setWatermark();
+});
+
 // AI METADATA CHECK
 // Reads only the metadata parts of an image (EXIF, XMP, IPTC, PNG text chunks, C2PA Content Credentials),
 // never the pixels, and looks for markers that generative AI tools write. It can only see what the metadata says:
@@ -1659,7 +1708,7 @@ function createBlankSlide() {
     stage: "", number: "00 / 00",
     headline: "", body: "",
     caption: "", cta: "", imageUrl: "", imageUrl2: "", imageFit: "cover", focal: "center", focal2: "center", layout: "photo-first", backdrop: "none", contrast: "standard", hideText: true, hideBorder: false, isItalic: false,
-    font: "playfair", frame: "none", borderColor: "gold", textOffsets: {}
+    font: "playfair", frame: "none", borderColor: "gold", textOffsets: {}, watermark: currentWatermark()
   };
 }
 
@@ -2120,8 +2169,30 @@ async function drawSlideOnCanvas(ctx, slide, targetW, targetH) {
     ctx.strokeRect(60, 60, targetW - 120, targetH - 120);
   }
 
-  if (slide.hideText) return;
-  drawTextLines(ctx, await measureSlideText(slide, targetW));
+  if (!slide.hideText) drawTextLines(ctx, await measureSlideText(slide, targetW));
+  await drawWatermark(ctx, getWatermark(slide), targetW, targetH);
+}
+
+// The same tag as .card-watermark in carousel.css
+async function drawWatermark(ctx, text, targetW, targetH) {
+  if (!text) return;
+  const size = targetW * 0.024;
+  const font = `700 ${size}px "Libre Franklin", sans-serif`;
+  await document.fonts.load(font, text).catch(() => {});
+  ctx.save();
+  ctx.font = font;
+  const metrics = ctx.measureText(text);
+  const width = metrics.width + size * 1.6;
+  const height = size * 1.6;
+  const middle = targetH * (1 - 0.042);
+  ctx.fillStyle = "rgba(7, 25, 38, 0.6)";
+  ctx.beginPath();
+  ctx.roundRect((targetW - width) / 2, middle - height / 2, width, height, height / 2);
+  ctx.fill();
+  ctx.fillStyle = "#fffaf0";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(text, (targetW - metrics.width) / 2, middle + (metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2);
+  ctx.restore();
 }
 
 // Lays the slide out on a hidden copy of the preview card and reads back every line of text: where the browser

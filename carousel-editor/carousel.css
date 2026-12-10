@@ -89,6 +89,24 @@ textarea.field-control { min-height: 84px; resize: vertical; }
 }
 .carousel-card.no-border::after { display: none; }
 
+/* The source credit, centred in the gap between the border line and the caption row. Light on a dark tag, so it reads
+   on any photo or wallpaper. drawWatermark() in carousel.js draws the same thing on the export: keep them in step. */
+.card-watermark {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 4.2%;
+  transform: translate(-50%, 50%);
+  padding: 0 0.8em;
+  border-radius: 999px;
+  background: rgba(7, 25, 38, 0.6);
+  color: var(--paper);
+  font: 700 2.4cqw/1.6 "Libre Franklin", sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.card-watermark[hidden] { display: none; }
+
 .photo-surface {
   position: absolute;
   inset: 0;

@@ -149,6 +149,17 @@
           </div>
         </div>
 
+        <div class="mt-4">
+          <label class="block text-sm font-bold mb-2 text-[#fffaf0]" for="watermark-text">Watermark</label>
+          <div class="flex items-center gap-3">
+            <label class="flex items-center gap-2 shrink-0 text-sm font-bold text-[#fffaf0] cursor-pointer">
+              <input type="checkbox" id="watermark-on" class="w-4 h-4 accent-[#1e8885]">
+              Show on every slide
+            </label>
+            <input id="watermark-text" class="field-control bg-[#fffaf0] text-[#10191d] min-w-0" type="text" maxlength="40" value="@akingkind" autocomplete="off" autocapitalize="none" spellcheck="false">
+          </div>
+        </div>
+
         <div id="focal-2-wrapper" class="mt-4" style="display: none;">
           <label class="zoom-label" for="photo-zoom-2"><span>Zoom 2 (bottom)</span><output id="photo-zoom-value-2" for="photo-zoom-2">100%</output></label>
           <div class="zoom-row">
@@ -290,6 +301,7 @@
               <span id="card-cta" data-text-key="cta" class="card-cta text-drag inline-flex">Swipe →</span>
             </div>
           </div>
+          <div class="card-watermark" hidden></div>
         </article>
       </div>
 

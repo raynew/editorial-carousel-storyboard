@@ -41,6 +41,7 @@ Each item in the `slides` array is one card:
 | `frame` | Photo frame: `none` (default), `white`, `cream`, `black`, `gold`, `teal`, `blue`, or `custom` |
 | `frameColor` | The hex colour picked for a `custom` frame, e.g. `#d9534f` |
 | `borderColor` | Inner border line colour: `gold` (default), `cream`, `white`, `black`, `teal`, `blue` |
+| `watermark` | Source credit at the bottom of the slide, e.g. `@akingkind`. Missing or empty is none. The **Watermark** controls set it on every slide |
 | `aiFlags` / `aiFlags2` | Reasons the metadata of photo 1 / photo 2 gives for generative AI use, e.g. `["Midjourney"]`. Empty when none were found |
 | `textOffsets` | Where each text piece was dragged, e.g. `{ "headline": { "x": 0, "y": 12.5 } }`, as % of card width (x) and height (y) |
 | `textScales` | How much each text piece was resized, e.g. `{ "body": 1.8 }`; 1 is standard. The headline and body are shown smaller than this when they would not fit |
@@ -91,6 +92,10 @@ Outside text fields and dropdowns: arrow keys move between slides, Shift+arrow e
 **Headline & body font** (Story structure panel) switches the headline and body between two editorial faces and six handwriting faces. The small labels (eyebrow, number, caption, CTA) stay in Libre Franklin. Each face in `FONTS` has its own size scale and spacing so they look roughly the same size. The export waits for the slide's font to download before drawing.
 
 **Photo frame** (Photography panel) puts the photos on a coloured mat that fills from the card's edge in to the photo: white, cream, black, gold, teal, blue, or any colour from the picker that appears with **Custom colour…**. The mat has the same margin on all four sides. `getPhotoRects(slide)` gives the photo areas for every layout, and both the preview and the export use it. **Border colour** sets the colour of the thin inner border line.
+
+### Watermark
+
+**Watermark ▸ Show on every slide** (Photography panel) puts a small credit at the bottom centre of every slide, `@akingkind` unless you type something else. It shows even when the slide's text is hidden, and it's drawn into every export. Slides added later get it too. The last choice is remembered per browser (`localStorage` key `carousel-watermark`) for new carousels; opening a saved carousel uses what it was saved with. The preview's look is `.card-watermark` in the CSS and the export's is `drawWatermark()`: change both together.
 
 ### Textured wallpapers and text-only slides
 
