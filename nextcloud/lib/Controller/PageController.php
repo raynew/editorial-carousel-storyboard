@@ -63,8 +63,7 @@ class PageController extends Controller {
 			'dav' => $this->urlGenerator->linkTo('', 'remote.php') . '/dav/files/' . rawurlencode($uid),
 			'shares' => $this->urlGenerator->linkTo('', 'ocs/v2.php') . '/apps/files_sharing/api/v1/shares',
 			'sets-url' => $this->urlGenerator->linkToRoute('carousel_editor.sets.links'),
-			// Nextcloud's own previews (core/preview?fileId=…), for set photos
-			'preview-url' => $this->urlGenerator->linkTo('', 'index.php') . '/core/preview',
+			'set-photo-url' => $this->urlGenerator->linkToRoute('carousel_editor.sets.photo'),
 			'review-url' => $this->urlGenerator->linkToRouteAbsolute('carousel_editor.review.show', ['token' => '__TOKEN__']),
 			// The editor prefers the token of the Nextcloud page around it, which Nextcloud keeps fresh
 			'requesttoken' => Util::callRegister(),

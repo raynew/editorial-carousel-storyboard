@@ -3289,9 +3289,10 @@ async function listFolder(path) {
   return { folders: folders.sort(byName), photos: photos.sort(byName) };
 }
 
+// A preview of a set photo, from the app (which checks the photo is in one of this carousel's sets)
 function previewUrl(id, size) {
-  const url = new URL(host.previewUrl, location.href);
-  url.search = new URLSearchParams({ fileId: id, x: size, y: size, a: "1", forceIcon: "0" }).toString();
+  const url = new URL(host.setPhotoUrl, location.href);
+  url.search = new URLSearchParams({ path: setsFilePath(), fileId: id, size }).toString();
   return url.href;
 }
 
@@ -3323,12 +3324,25 @@ async function addSetPhotos(setPath, photos) {
   for (let i = 0; i < adding.length; i++) {
     const photo = adding[i];
     setMessage(`Adding photo ${i + 1} of ${adding.length}…`);
-    const response = await fetch(previewUrl(photo.id, SET_PHOTO_SIZE), { credentials: "same-origin" });
-    if (!response.ok) throw new Error(`Couldn't load ${photo.name} (${response.status}).`);
+    let response;
+    try {
+      response = await fetch(previewUrl(photo.id, SET_PHOTO_SIZE), { credentials: "same-origin" });
+    } catch (err) {
+      throw new Error(`Couldn't load ${photo.name}: the connection to Nextcloud failed. Added ${i} of ${adding.length}; try again to add the rest.`);
+    }
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      throw new Error(`Couldn't load ${photo.name} (${(data && data.message) || response.status}). Added ${i} of ${adding.length}.`);
+    }
     const imageUrl = await fileToDataUrl(await response.blob());
+    // The AI check is a bonus: a photo still goes in if its original can't be read
     let aiFlags = [];
-    const start = await dav("GET", photo.path, { headers: { Range: "bytes=0-1048575" } });
-    if (start.ok) aiFlags = await checkPhotoForAi(await start.blob());
+    try {
+      const start = await dav("GET", photo.path, { headers: { Range: "bytes=0-1048575" } });
+      if (start.ok) aiFlags = await checkPhotoForAi(await start.blob());
+    } catch (err) {
+      console.warn("Couldn't read the start of " + photo.path + " for the AI check", err);
+    }
     if (aiFlags.length) flagged++;
 
     let index = slides.findIndex((slide) => !slide.imageUrl && slide.layout !== "text-only");
@@ -3628,6 +3642,16 @@ function renderSets(view) {
     }));
     toolbar.append(addAllPicks);
   }
+  const everyNotIn = view.data.sets.flatMap((set) => (view.listings.get(set.path)?.photos || []).filter((photo) => !slidesWithPhoto(photo.id).length).map((photo) => ({ set: set.path, photo })));
+  if (everyNotIn.length && view.data.sets.length > 1) {
+    const addEvery = smallButton(`Add every set's photos (${everyNotIn.length})`, "primary");
+    addEvery.addEventListener("click", run(addEvery, async () => {
+      let added = 0;
+      for (const set of view.data.sets) added += await addSetPhotos(set.path, everyNotIn.filter((p) => p.set === set.path).map((p) => p.photo));
+      return `Added ${added} photo${added === 1 ? "" : "s"} from ${view.data.sets.length} sets.`;
+    }));
+    toolbar.append(addEvery);
+  }
   toolbar.append(add);
   if (view.data.sets.length) toolbar.append(reload);
   setsSection.append(toolbar);
@@ -3648,7 +3672,7 @@ function renderFolderBrowser(view, run, smallButton) {
     if (i === all.length - 1) { crumbs.append(el("strong", "", name)); return; }
     const crumb = el("button", "nc-browser-crumb", name);
     crumb.type = "button";
-    crumb.addEventListener("click", run(crumb, async () => { view.browsing = { path: target, listing: await listFolder(target) }; }));
+    crumb.addEventListener("click", run(crumb, async () => { view.browsing = { path: target, listing: await listFolder(target), ticked: view.browsing.ticked }; }));
     crumbs.append(crumb);
   });
   box.append(crumbs);
@@ -3656,11 +3680,23 @@ function renderFolderBrowser(view, run, smallButton) {
   const linked = new Set(view.data.sets.map((set) => set.path));
   const folders = el("ul", "nc-browser-folders");
   if (!listing.folders.length) folders.append(el("li", "nc-links-empty", "No folders in here"));
+  // Tick boxes pick several folders to add at once; clicking a name goes into the folder
+  const ticked = view.browsing.ticked || (view.browsing.ticked = new Set());
   listing.folders.forEach((folder) => {
     const row = el("li");
+    const tick = el("input");
+    tick.type = "checkbox";
+    tick.checked = ticked.has(folder.path);
+    tick.disabled = linked.has(folder.path);
+    tick.setAttribute("aria-label", "Add " + folder.name + " as a set");
+    tick.addEventListener("change", () => {
+      if (tick.checked) ticked.add(folder.path); else ticked.delete(folder.path);
+      updateTicked();
+    });
+    row.append(tick);
     const open = el("button", "nc-browser-folder", "📁 " + folder.name);
     open.type = "button";
-    open.addEventListener("click", run(open, async () => { view.browsing = { path: folder.path, listing: await listFolder(folder.path) }; }));
+    open.addEventListener("click", run(open, async () => { view.browsing = { path: folder.path, listing: await listFolder(folder.path), ticked: view.browsing.ticked }; }));
     row.append(open);
     if (linked.has(folder.path)) row.append(el("span", "nc-badge", "Linked"));
     folders.append(row);
@@ -3678,14 +3714,22 @@ function renderFolderBrowser(view, run, smallButton) {
     return `Linked ${fresh.length} set${fresh.length === 1 ? "" : "s"}. Pick photos below, or use Add all.`;
   };
   const buttons = el("div", "nc-link-buttons");
-  if (path !== "/") {
+  if (path !== "/" && listing.photos.length) {
     const useThis = smallButton(`Add this folder (${listing.photos.length} photo${listing.photos.length === 1 ? "" : "s"})`, "primary");
     useThis.disabled = linked.has(path);
     useThis.addEventListener("click", run(useThis, () => addSets([path])));
     buttons.append(useThis);
   }
+  const useTicked = smallButton("", "primary");
+  useTicked.addEventListener("click", run(useTicked, () => addSets([...ticked])));
+  function updateTicked() {
+    useTicked.textContent = `Add ${ticked.size} ticked folder${ticked.size === 1 ? "" : "s"} as sets`;
+    useTicked.style.display = ticked.size ? "" : "none";
+  }
+  updateTicked();
+  buttons.append(useTicked);
   if (listing.folders.length) {
-    const useSubs = smallButton(`Add its ${listing.folders.length} sub-folder${listing.folders.length === 1 ? "" : "s"} as sets`, "primary");
+    const useSubs = smallButton(`Add all ${listing.folders.length} sub-folder${listing.folders.length === 1 ? "" : "s"} as sets`, "primary");
     useSubs.addEventListener("click", run(useSubs, () => addSets(listing.folders.map((f) => f.path))));
     buttons.append(useSubs);
   }

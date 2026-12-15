@@ -43,11 +43,11 @@ Make one from **Share ▸ Let someone edit** (type their name, then **Make edit 
 
 ### Shoot sets and model picks
 
-**Sets** saves the carousel first, then shows the folders linked to it. **+ Add set folders** browses your Files: add one folder, or every sub-folder of a shoot folder at once (one per set).
+**Sets** saves the carousel first, then shows the folders linked to it. **+ Add set folders** browses your Files: tick several folders and add them together, add the folder you're in, or add every sub-folder of a shoot folder at once (one per set).
 
 - Each set lists the images directly in its folder (not sub-folders) as they are in Files now, so photos added to the folder later show up, and **Check for new photos** reads them again.
-- Click a photo to put it in the carousel or take it out. **Add all**, **Add picks** and **Take out** work on a whole set, and **Add every set's picks** on all of them. New slides take the open slide's style; empty slides fill first.
-- A slide gets a 3200 px preview of the photo from Nextcloud, not the original file, which keeps carousel files small and is more than the 2160 × 2700 export needs. The original's first megabyte is read for the AI metadata check.
+- Click a photo to put it in the carousel or take it out. **Add all**, **Add picks** and **Take out** work on a whole set, and **Add every set's photos** / **Add every set's picks** on all of them. New slides take the open slide's style; empty slides fill first.
+- Photos come through the app's `/sets/photo` route, which only serves photos in the carousel's own sets. A slide gets a 3200 px preview of the photo, not the original file, which keeps carousel files small and is more than the 2160 × 2700 export needs. The original's first megabyte is read for the AI metadata check.
 - If a photo in the carousel is deleted from its folder, the set says so and offers **Take them out**. **Unlink** stops using a folder and leaves its photos in the carousel.
 - The folders are kept in `/Carousels/<name>.sets.json`, next to the carousel. Renaming the carousel leaves this file behind under the old name.
 
@@ -66,7 +66,7 @@ Project files are plain JSON, the same format as **Save file** in the editor ope
 | `appinfo/info.xml` | App id, version, supported Nextcloud versions, menu entry |
 | `lib/Controller/PageController.php` | `/apps/carousel_editor/` (Nextcloud's page with the editor in a frame) and `/apps/carousel_editor/editor` (the editor) |
 | `lib/Controller/ReviewController.php` | Review and edit links: `/s/{token}` (review mode, or the editor for an edit link), `/s/{token}/project` (GET the project file; PUT saves it, edit links only, with an `If-Match` version check). Public, with brute-force protection and a rate limit |
-| `lib/Controller/SetsController.php` | `/sets/links`: lists a sets file's picks links with their picks (GET), and makes one (POST). Signed-in only |
+| `lib/Controller/SetsController.php` | `/sets/links`: lists a sets file's picks links with their picks (GET), and makes one (POST). `/sets/photo`: a preview of a set photo. Signed-in only |
 | `lib/Controller/PicksController.php` | Picks links: `/p/{token}` (the picks page), `/p/{token}/photos` (sets, photos and this link's picks), `/p/{token}/photo/{id}/{thumb\|large}` (previews of photos in the sets only), `/p/{token}/picks/{id}` (PUT picks, DELETE unpicks). Public, with brute-force protection and rate limits |
 | `lib/Service/ShootSets.php` | Reads sets files, lists set photos, checks a photo belongs to a set, and stores picks |
 | `lib/Service/EditorPage.php` | Serves `editor/carousel.html` (or `picks/picks.html`) with the Nextcloud settings added |

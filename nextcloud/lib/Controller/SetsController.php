@@ -11,12 +11,15 @@ use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\FileDisplayResponse;
 use OCP\AppFramework\Http\JSONResponse;
+use OCP\AppFramework\Http\Response;
 use OCP\Constants;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\HintException;
+use OCP\IPreview;
 use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
@@ -35,6 +38,7 @@ class SetsController extends Controller {
 		private IManager $shareManager,
 		private IURLGenerator $urlGenerator,
 		private ShootSets $shootSets,
+		private IPreview $preview,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -112,6 +116,32 @@ class SetsController extends Controller {
 			return new JSONResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 		}
 		return new JSONResponse(['id' => $share->getId(), 'label' => (string)$share->getLabel(), 'url' => $this->linkFor($share), 'picks' => []]);
+	}
+
+	/**
+	 * A set photo, as a preview of up to size pixels, for the Sets dialog and for new slides. Only photos directly
+	 * in one of the carousel's set folders.
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/sets/photo')]
+	public function photo(string $path, int $fileId, int $size = 256): Response {
+		$uid = $this->uid();
+		$file = $this->setsFile($uid, $path);
+		$photo = $uid === null || $file === null ? null : $this->shootSets->findPhoto($uid, $file, $fileId);
+		if ($photo === null) {
+			return new JSONResponse(['message' => 'That photo isn\'t in this carousel\'s sets.'], Http::STATUS_NOT_FOUND);
+		}
+		$size = max(64, min(3200, $size));
+		try {
+			$preview = $this->preview->getPreview($photo, $size, $size);
+		} catch (\Exception) {
+			return new JSONResponse(['message' => 'Nextcloud couldn\'t make a preview of ' . $photo->getName() . '.'], Http::STATUS_NOT_FOUND);
+		}
+		return new FileDisplayResponse($preview, Http::STATUS_OK, [
+			'Content-Type' => $preview->getMimeType(),
+			'Cache-Control' => 'private, max-age=3600',
+		]);
 	}
 
 	private function uid(): ?string {
