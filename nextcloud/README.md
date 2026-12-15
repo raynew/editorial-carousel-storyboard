@@ -14,6 +14,7 @@ The editor is the same one as in `carousel-editor/`. In Nextcloud it gets more b
 | **Save** | Saves to `/Carousels/<name>.carousel.json`. The first save asks for a name. Ctrl/⌘+S also saves |
 | **Autosave** | After the first save, changes save themselves 3 s after the last one (straight away when the tab is hidden), only if something changed. Edit-link guests autosave too. The status next to the name shows Saving… / Saved hh:mm; the Autosave tick box turns it off (remembered per browser). If someone else saved in between, it asks Load theirs / Save mine / Cancel; Cancel pauses autosave until the next Save. Each save uploads the whole carousel, photos included |
 | **Export slides** | The final step, so it is the boldest button. **Save slides to Nextcloud**: saves, then puts every slide as a 2160 × 2700 PNG in `/Carousels/<name>/` (`slide-01.png` …). Exporting again replaces them and moves slides beyond the current count to the trash. Also **Download slides** (PNGs to this computer), **Download project file** and **Import a project file** |
+| **Sets** | Links folders in your Files to the carousel, one per set of a shoot, and makes picks links for models. See [Shoot sets and model picks](#shoot-sets-and-model-picks) |
 | **Share** | Saves, then shows the carousel's general view-only review link, `https://<your cloud>/apps/carousel_editor/s/<token>`, and **Let someone edit**: type a name and **Make edit link** |
 | **?** | Help: every usage tip, including these |
 
@@ -40,6 +41,22 @@ Make one from **Share ▸ Let someone edit** (type their name, then **Make edit 
 - An edit link is a public link share with edit permission. If an admin turns off "Allow public uploads" in Sharing settings, Nextcloud won't make one, and Carousels says so.
 - Anyone who has the link can edit, so send it only to the person it's for, and remove it when they're done.
 
+### Shoot sets and model picks
+
+**Sets** saves the carousel first, then shows the folders linked to it. **+ Add set folders** browses your Files: add one folder, or every sub-folder of a shoot folder at once (one per set).
+
+- Each set lists the images directly in its folder (not sub-folders) as they are in Files now, so photos added to the folder later show up, and **Check for new photos** reads them again.
+- Click a photo to put it in the carousel or take it out. **Add all**, **Add picks** and **Take out** work on a whole set, and **Add every set's picks** on all of them. New slides take the open slide's style; empty slides fill first.
+- A slide gets a 3200 px preview of the photo from Nextcloud, not the original file, which keeps carousel files small and is more than the 2160 × 2700 export needs. The original's first megabyte is read for the AI metadata check.
+- If a photo in the carousel is deleted from its folder, the set says so and offers **Take them out**. **Unlink** stops using a folder and leaves its photos in the carousel.
+- The folders are kept in `/Carousels/<name>.sets.json`, next to the carousel. Renaming the carousel leaves this file behind under the old name.
+
+**Make picks link** (in Sets) makes a link for one model, named after them. They see every set, without signing in, and tap a heart on their favourites (or double-tap a photo when it's open); each tap saves straight away. Their picks show in Sets as hearts on the photos, with their name, and as a count on the link.
+
+- A picks link is a read-only public link share of the sets file, with downloads hidden, so a model can't change which folders it shows. Picks are kept in the owner's app settings (`picks_<share id>`), and are forgotten when the link is removed.
+- The page only ever sends previews (480 px thumbnails, 1600 px when opened), never the original files. Photos are CSS backgrounds under a cover, and right-click, dragging, long-press, Ctrl/⌘+S and printing are blocked. This keeps casual saving out; screenshots can't be stopped.
+- Passwords on picks links aren't supported, as for review links.
+
 Project files are plain JSON, the same format as **Save file** in the editor opened locally (Export ▸ Download project file / Import a project file here), so you can move carousels between the two.
 
 ## How it works
@@ -49,7 +66,11 @@ Project files are plain JSON, the same format as **Save file** in the editor ope
 | `appinfo/info.xml` | App id, version, supported Nextcloud versions, menu entry |
 | `lib/Controller/PageController.php` | `/apps/carousel_editor/` (Nextcloud's page with the editor in a frame) and `/apps/carousel_editor/editor` (the editor) |
 | `lib/Controller/ReviewController.php` | Review and edit links: `/s/{token}` (review mode, or the editor for an edit link), `/s/{token}/project` (GET the project file; PUT saves it, edit links only, with an `If-Match` version check). Public, with brute-force protection and a rate limit |
-| `lib/Service/EditorPage.php` | Serves `editor/carousel.html` with the Nextcloud settings added |
+| `lib/Controller/SetsController.php` | `/sets/links`: lists a sets file's picks links with their picks (GET), and makes one (POST). Signed-in only |
+| `lib/Controller/PicksController.php` | Picks links: `/p/{token}` (the picks page), `/p/{token}/photos` (sets, photos and this link's picks), `/p/{token}/photo/{id}/{thumb\|large}` (previews of photos in the sets only), `/p/{token}/picks/{id}` (PUT picks, DELETE unpicks). Public, with brute-force protection and rate limits |
+| `lib/Service/ShootSets.php` | Reads sets files, lists set photos, checks a photo belongs to a set, and stores picks |
+| `lib/Service/EditorPage.php` | Serves `editor/carousel.html` (or `picks/picks.html`) with the Nextcloud settings added |
+| `picks/` | The picks page models see: `picks.html`, `picks.js`, `picks.css` |
 | `templates/` | The frame, and the page for links that aren't available |
 
 - The editor is its own page in a frame, so its styles (including Tailwind's reset) can't clash with Nextcloud's.

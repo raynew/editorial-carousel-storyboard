@@ -712,3 +712,28 @@ body.is-reviewing > :not(#review-mode) { display: none !important; }
   header .help-button { width: 1.95rem; height: 1.95rem; }
   .save-status { flex-basis: 100%; }
 }
+
+/* Sets dialog (Nextcloud): shoot set folders, their photos, and picks links */
+.nc-sets-wrap { max-height: 72vh; overflow-y: auto; padding-right: 0.25rem; }
+.nc-sets-wrap .nc-library { max-height: none; overflow: visible; }
+.nc-badge-picks { background: #f8dfd8; color: #9d382f; }
+.nc-set-buttons { margin-top: 0.7rem; }
+.nc-set-buttons .action-button, .nc-sets-toolbar .action-button, .nc-browser .action-button, .nc-gone .action-button { padding: 0.5rem 0.75rem; font-size: 0.72rem; }
+.nc-sets-toolbar { margin-top: 0.8rem; }
+.nc-gone { margin: 0.7rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.nc-set-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 0.4rem; margin-top: 0.8rem; }
+.nc-set-photo { position: relative; aspect-ratio: 4 / 5; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: var(--cream); cursor: pointer; }
+.nc-set-photo img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.55; transition: opacity 0.15s; }
+.nc-set-photo:hover img, .nc-set-photo.is-in img { opacity: 1; }
+.nc-set-photo.is-in { border-color: var(--teal); }
+.nc-set-photo:disabled { cursor: progress; }
+.nc-set-tick, .nc-set-heart { position: absolute; padding: 0.05rem 0.4rem; border-radius: 999px; font-size: 0.68rem; font-weight: 800; }
+.nc-set-tick { top: 4px; left: 4px; background: var(--teal); color: #fff; }
+.nc-set-heart { bottom: 4px; right: 4px; background: #fff; color: #c2413a; }
+.nc-browser { margin-top: 0.8rem; padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.nc-browser-crumbs { font-size: 0.85rem; margin-bottom: 0.5rem; overflow-wrap: anywhere; }
+.nc-browser-crumb { border: 0; background: none; padding: 0; color: var(--teal); font-weight: 700; text-decoration: underline; cursor: pointer; }
+.nc-browser-folders { list-style: none; margin: 0 0 0.7rem; padding: 0; max-height: 14rem; overflow-y: auto; display: grid; gap: 0.15rem; }
+.nc-browser-folders li { display: flex; align-items: center; gap: 0.5rem; }
+.nc-browser-folder { border: 0; background: none; padding: 0.3rem 0.2rem; text-align: left; font-size: 0.85rem; color: var(--ink); cursor: pointer; }
+.nc-browser-folder:hover { color: var(--teal); text-decoration: underline; }

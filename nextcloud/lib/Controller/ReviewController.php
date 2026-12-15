@@ -6,6 +6,7 @@ namespace OCA\CarouselEditor\Controller;
 
 use OCA\CarouselEditor\AppInfo\Application;
 use OCA\CarouselEditor\Service\EditorPage;
+use OCA\CarouselEditor\Service\ShootSets;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\AnonRateLimit;
@@ -161,7 +162,8 @@ class ReviewController extends Controller {
 			return 'This link has a password, and review links don\'t support passwords yet. Ask for a link without one.';
 		}
 		$node = $share->getNode();
-		if (!$node instanceof File || !str_ends_with(strtolower($node->getName()), '.json')) {
+		// A sets file is also JSON, but its links are picks links (PicksController)
+		if (!$node instanceof File || !str_ends_with(strtolower($node->getName()), '.json') || ShootSets::isSetsFile($node->getName())) {
 			return 'This link isn\'t for a carousel project.';
 		}
 		return $share;

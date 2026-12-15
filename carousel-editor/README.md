@@ -45,6 +45,7 @@ Each item in the `slides` array is one card:
 | `aiFlags` / `aiFlags2` | Reasons the metadata of photo 1 / photo 2 gives for generative AI use, e.g. `["Midjourney"]`. Empty when none were found |
 | `textOffsets` | Where each text piece was dragged, e.g. `{ "headline": { "x": 0, "y": 12.5 } }`, as % of card width (x) and height (y) |
 | `textScales` | How much each text piece was resized, e.g. `{ "body": 1.8 }`; 1 is standard. The headline and body are shown smaller than this when they would not fit |
+| `photoSource` | Nextcloud app only: where photo 1 came from when it was added from a shoot set, `{ "fileId": 123, "set": "/Photos/Shoot/Set 1" }`. Replacing the photo removes it. Duplicate checks compare these by file rather than by name |
 | `textWidths` | Text boxes given their own width, e.g. `{ "body": 60 }`, as % of card width. Missing or null is the standard width |
 
 Older backups without these fields open with the defaults.
