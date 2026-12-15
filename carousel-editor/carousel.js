@@ -1435,7 +1435,10 @@ function applyTextLayout() {
   const allTextHidden = slides.every((slide) => slide.hideText);
   document.querySelector(".workspace-grid").classList.toggle("text-collapsed", allTextHidden);
   const railColumn = document.getElementById(allTextHidden ? "rail-slot-editor" : "preview-column");
-  if (railDropZone.parentElement !== railColumn) railColumn.appendChild(railDropZone);
+  // In the preview column the slides sit above the Photo bucket; with all text hidden they move left, and the bucket
+  // takes their place under the preview
+  const before = railColumn.id === "preview-column" ? document.getElementById("photo-bucket") : null;
+  if (railDropZone.parentElement !== railColumn || railDropZone.nextElementSibling !== before) railColumn.insertBefore(railDropZone, before);
 }
 
 function updateInterface() {
@@ -3395,37 +3398,6 @@ function putSetPhoto(slide, photo, setPath, { imageUrl, aiFlags }) {
   if (slide.focal === "custom") setPhotoPosition(slide, { x: 50, y: 50 });
 }
 
-async function addSetPhotos(setPath, photos) {
-  const adding = photos.filter((photo) => !slidesWithPhoto(photo.id).length);
-  if (!adding.length) return 0;
-  const style = slides[activeIndex];
-  let flagged = 0;
-  let firstAdded = -1;
-  for (let i = 0; i < adding.length; i++) {
-    const photo = adding[i];
-    setMessage(`Adding photo ${i + 1} of ${adding.length}…`);
-    let fetched;
-    try {
-      fetched = await fetchSetPhoto(photo);
-    } catch (err) {
-      if (firstAdded !== -1) { activeIndex = firstAdded; updateInterface(); }
-      throw new Error(`${err.message} Added ${i} of ${adding.length}; try again to add the rest.`);
-    }
-    if (fetched.aiFlags.length) flagged++;
-
-    let index = slides.findIndex((slide) => !slide.imageUrl && slide.layout !== "text-only");
-    if (index === -1) {
-      slides.push(newSlideLike(style));
-      index = slides.length - 1;
-    }
-    putSetPhoto(slides[index], photo, setPath, fetched);
-    if (firstAdded === -1) firstAdded = index;
-  }
-  activeIndex = firstAdded;
-  updateInterface();
-  setMessage(`Added ${adding.length} photo${adding.length === 1 ? "" : "s"}.` + (flagged ? ` Warning: ${flagged} ${flagged === 1 ? "has" : "have"} metadata saying generative AI was used.` : ""));
-  return adding.length;
-}
 
 // Takes the slides showing these photos out of the carousel. The last slide is never removed, only emptied.
 function takeOutPhotos(ids) {
@@ -3448,7 +3420,7 @@ function takeOutPhotos(ids) {
 async function openSets() {
   if (!(await saveToNextcloud())) return;
   setMessage("Reading the carousel's sets…");
-  const view = { data: await readSetsFile(), listings: new Map(), links: [], open: new Set(), browsing: null, notice: "" };
+  const view = { data: await readSetsFile(), listings: new Map(), links: [], browsing: null, notice: "" };
   await refreshSets(view);
   setMessage("");
   const body = el("div", "nc-sets-wrap");
@@ -3561,8 +3533,7 @@ function renderSets(view) {
   // THE SETS
   const setsSection = el("section", "nc-share-section");
   setsSection.append(el("h3", "", "Sets"));
-  if (!view.data.sets.length) setsSection.append(paragraph("No sets yet. Add the folders of a shoot, one per set, to pull their photos into the carousel."));
-  const allPicked = [];
+  if (!view.data.sets.length) setsSection.append(paragraph("No sets yet. Add the folders of a shoot, one per set. Their photos go in the Photo bucket under the preview, ready to drop into slides."));
   const list = el("ul", "nc-library nc-sets");
   view.data.sets.forEach((set) => {
     const listing = view.listings.get(set.path);
@@ -3579,54 +3550,13 @@ function renderSets(view) {
     const photos = listing ? listing.photos : [];
     const inCarousel = photos.filter((photo) => slidesWithPhoto(photo.id).length);
     const picked = photos.filter((photo) => picks.has(photo.id));
-    allPicked.push(...picked.map((photo) => ({ set: set.path, photo })));
-    // Slides from this set whose photo has left the folder
-    const present = new Set(photos.map((photo) => photo.id));
-    const gone = listing ? slides.filter((slide) => slide.photoSource && slide.photoSource.set === set.path && slideFileId(slide) && !present.has(slideFileId(slide))) : [];
     title.append(el("small", "", [
       `${photos.length} photo${photos.length === 1 ? "" : "s"}`,
       `${inCarousel.length} in the carousel`,
       picked.length ? `${picked.length} picked` : ""
     ].filter(Boolean).join(" · ")));
 
-    const buttons = el("div", "nc-link-buttons nc-set-buttons");
-    const notIn = photos.filter((photo) => !slidesWithPhoto(photo.id).length);
-    if (notIn.length) {
-      const addAll = smallButton(`Add all (${notIn.length})`, "primary");
-      addAll.addEventListener("click", run(addAll, async () => {
-        const added = await addSetPhotos(set.path, notIn);
-        return `Added ${added} photo${added === 1 ? "" : "s"} from ${title.firstChild.textContent}.`;
-      }));
-      buttons.append(addAll);
-    }
-    const pickedNotIn = picked.filter((photo) => !slidesWithPhoto(photo.id).length);
-    if (pickedNotIn.length) {
-      const addPicks = smallButton(`Add picks (${pickedNotIn.length})`, "primary");
-      addPicks.addEventListener("click", run(addPicks, async () => {
-        const added = await addSetPhotos(set.path, pickedNotIn);
-        return `Added ${added} picked photo${added === 1 ? "" : "s"}.`;
-      }));
-      buttons.append(addPicks);
-    }
-    if (inCarousel.length) {
-      const takeOut = smallButton(`Take out (${inCarousel.length})`);
-      takeOut.addEventListener("click", run(takeOut, async () => {
-        const removed = takeOutPhotos(inCarousel.map((photo) => photo.id));
-        return `Took ${removed} slide${removed === 1 ? "" : "s"} from ${title.firstChild.textContent} out of the carousel.`;
-      }));
-      buttons.append(takeOut);
-    }
-    if (photos.length) {
-      const shown = view.open.has(set.path);
-      const toggle = smallButton(shown ? "Hide photos" : "Show photos");
-      toggle.setAttribute("aria-expanded", String(shown));
-      toggle.addEventListener("click", () => {
-        if (shown) view.open.delete(set.path); else view.open.add(set.path);
-        view.notice = "";
-        renderSets(view);
-      });
-      buttons.append(toggle);
-    }
+    // Sets are whole folders: their photos are picked from the Photo bucket, under the preview
     const unlink = smallButton("Unlink", "danger");
     unlink.title = "Stop using this folder. Its photos already in the carousel stay.";
     unlink.addEventListener("click", run(unlink, async () => {
@@ -3635,49 +3565,7 @@ function renderSets(view) {
       view.listings.delete(set.path);
       return `Unlinked ${set.path}. Its photos already in the carousel stay.`;
     }));
-    buttons.append(unlink);
-    item.append(buttons);
-
-    if (gone.length) {
-      const note = el("div", "nc-notice nc-gone");
-      note.append(document.createTextNode(`${gone.length} photo${gone.length === 1 ? " in the carousel was" : "s in the carousel were"} removed from this folder. `));
-      const takeGone = smallButton("Take them out");
-      takeGone.addEventListener("click", run(takeGone, async () => {
-        const removed = takeOutPhotos(gone.map(slideFileId));
-        return `Took ${removed} slide${removed === 1 ? "" : "s"} out.`;
-      }));
-      note.append(takeGone);
-      item.append(note);
-    }
-
-    if (view.open.has(set.path) && photos.length) {
-      const grid = el("div", "nc-set-grid");
-      photos.forEach((photo) => {
-        const isIn = slidesWithPhoto(photo.id).length > 0;
-        const who = picks.get(photo.id) || [];
-        const tile = el("button", "nc-set-photo" + (isIn ? " is-in" : ""));
-        tile.type = "button";
-        tile.title = `${photo.name}\n${isIn ? "In the carousel. Click to take it out." : "Click to put it in the carousel."}${who.length ? "\nPicked by " + who.join(", ") : ""}`;
-        tile.setAttribute("aria-pressed", String(isIn));
-        const img = el("img");
-        img.src = previewUrl(photo.id, 256);
-        img.alt = photo.name;
-        img.loading = "lazy";
-        tile.append(img);
-        if (isIn) tile.append(el("span", "nc-set-tick", "✓"));
-        if (who.length) tile.append(el("span", "nc-set-heart", `♥ ${who.length}`));
-        tile.addEventListener("click", run(tile, async () => {
-          if (isIn) {
-            takeOutPhotos([photo.id]);
-            return `Took ${photo.name} out.`;
-          }
-          await addSetPhotos(set.path, [photo]);
-          return `Added ${photo.name}.`;
-        }));
-        grid.append(tile);
-      });
-      item.append(grid);
-    }
+    head.append(unlink);
     list.append(item);
   });
   if (view.data.sets.length) setsSection.append(list);
@@ -3698,26 +3586,6 @@ function renderSets(view) {
     await refreshSets(view);
     return "Up to date with Files.";
   }));
-  const pickedNotIn = allPicked.filter(({ photo }) => !slidesWithPhoto(photo.id).length);
-  if (pickedNotIn.length && view.data.sets.length > 1) {
-    const addAllPicks = smallButton(`Add every set's picks (${pickedNotIn.length})`, "primary");
-    addAllPicks.addEventListener("click", run(addAllPicks, async () => {
-      let added = 0;
-      for (const set of view.data.sets) added += await addSetPhotos(set.path, pickedNotIn.filter((p) => p.set === set.path).map((p) => p.photo));
-      return `Added ${added} picked photo${added === 1 ? "" : "s"}.`;
-    }));
-    toolbar.append(addAllPicks);
-  }
-  const everyNotIn = view.data.sets.flatMap((set) => (view.listings.get(set.path)?.photos || []).filter((photo) => !slidesWithPhoto(photo.id).length).map((photo) => ({ set: set.path, photo })));
-  if (everyNotIn.length && view.data.sets.length > 1) {
-    const addEvery = smallButton(`Add every set's photos (${everyNotIn.length})`, "primary");
-    addEvery.addEventListener("click", run(addEvery, async () => {
-      let added = 0;
-      for (const set of view.data.sets) added += await addSetPhotos(set.path, everyNotIn.filter((p) => p.set === set.path).map((p) => p.photo));
-      return `Added ${added} photo${added === 1 ? "" : "s"} from ${view.data.sets.length} sets.`;
-    }));
-    toolbar.append(addEvery);
-  }
   toolbar.append(add);
   if (view.data.sets.length) toolbar.append(reload);
   setsSection.append(toolbar);
@@ -3776,8 +3644,7 @@ function renderFolderBrowser(view, run, smallButton) {
     await writeSetsFile(view.data);
     view.browsing = null;
     await refreshSets(view);
-    fresh.forEach((p) => view.open.add(p));
-    return `Linked ${fresh.length} set${fresh.length === 1 ? "" : "s"}. Pick photos below, or use Add all.`;
+    return `Linked ${fresh.length} set${fresh.length === 1 ? "" : "s"}. Their photos are in the Photo bucket under the preview.`;
   };
   const buttons = el("div", "nc-link-buttons");
   const others = [];
@@ -3811,9 +3678,9 @@ function renderFolderBrowser(view, run, smallButton) {
   return box;
 }
 
-// PHOTO BUCKET: every photo from the carousel's shoot sets, under the slides. Click a photo to add it as a slide
-// after the open one (or onto the open slide when it has no photo); drag one onto the preview to swap the open
-// slide's photo. Photos already in the carousel are ticked, and clicking one opens its slide. Picks show as hearts.
+// PHOTO BUCKET: every photo from the carousel's shoot sets, under the preview. Click a photo to put it on the open
+// slide; its ＋ adds it as a new slide after the open one; drag one onto the preview to swap the open slide's photo.
+// Photos in the carousel are ticked: clicking a ticked photo takes it out again. Picks show as hearts.
 // var, not const: renderRail() calls markBucket() and may run before this line
 var bucket = { sets: [], picks: new Map(), set: "all", filter: "all", busy: false };
 var bucketElement = document.getElementById("photo-bucket");
@@ -3889,7 +3756,10 @@ function renderBucket() {
     img.alt = photo.name;
     img.loading = "lazy";
     img.draggable = false;
-    tile.append(img, el("span", "bucket-tick", "✓"));
+    const plus = el("span", "bucket-plus", "＋");
+    plus.title = "Add as a new slide after the open one";
+    plus.addEventListener("click", (e) => { e.stopPropagation(); bucketAdd(set, photo, true); });
+    tile.append(img, el("span", "bucket-tick", "✓"), plus);
     if (who.length) tile.append(el("span", "bucket-heart", `♥ ${who.length}`));
     tile.title = `${set.name} · ${photo.name}${who.length ? "\nPicked by " + who.join(", ") : ""}`;
     tile.addEventListener("click", () => bucketClick(set, photo));
@@ -3910,11 +3780,14 @@ function markBucket() {
   bucketElement.querySelectorAll(".bucket-photo").forEach((tile) => {
     const used = slidesWithPhoto(Number(tile.dataset.id)).length > 0;
     tile.classList.toggle("is-in", used);
-    tile.setAttribute("aria-label", `${tile.querySelector("img").alt}${used ? ", in the carousel: click to open its slide" : ": click to add it after the open slide"}`);
+    tile.setAttribute("aria-label", `${tile.querySelector("img").alt}${used ? ", in the carousel: click to take it out" : ": click to put it on the open slide"}`);
   });
   const used = bucket.sets.reduce((n, set) => n + set.photos.filter((photo) => slidesWithPhoto(photo.id).length).length, 0);
   const total = bucket.sets.reduce((n, set) => n + set.photos.length, 0);
   document.getElementById("bucket-count").textContent = total ? `${used} of ${total} in the carousel` : "";
+  const takeAll = document.getElementById("bucket-take-all");
+  takeAll.hidden = used === 0;
+  takeAll.textContent = `Take all out (${used})`;
 }
 
 // Runs one bucket action at a time, showing failures under the editor
@@ -3933,19 +3806,23 @@ async function bucketBusy(action) {
   }
 }
 
+// Clicking a ticked photo takes it out of the carousel; any other photo goes on the open slide
 function bucketClick(set, photo) {
-  const existing = slides.findIndex((slide) => slideFileId(slide) === photo.id);
-  if (existing !== -1) {
-    activeIndex = existing;
-    updateInterface();
-    setMessage(`${photo.name} is on slide ${existing + 1}.`);
+  if (slidesWithPhoto(photo.id).length) {
+    takeOutPhotos([photo.id]);
+    setMessage(`Took ${photo.name} out of the carousel.`);
     return;
   }
+  bucketAdd(set, photo, false);
+}
+
+// Puts a photo on the open slide, or (asNew, or when the open slide is text only) on a new slide after it
+function bucketAdd(set, photo, asNew) {
   bucketBusy(async () => {
     setMessage(`Adding ${photo.name}…`);
     const fetched = await fetchSetPhoto(photo);
     const open = slides[activeIndex];
-    if (!open.imageUrl && open.layout !== "text-only") {
+    if (!asNew && open.layout !== "text-only") {
       putSetPhoto(open, photo, set.path, fetched);
     } else {
       const slide = newSlideLike(open);
@@ -3954,7 +3831,7 @@ function bucketClick(set, photo) {
       activeIndex++;
     }
     updateInterface();
-    setMessage(`Added ${photo.name} as slide ${activeIndex + 1}.` + (fetched.aiFlags.length ? ` Warning: its metadata says generative AI was used (${fetched.aiFlags.join(", ")}).` : ""));
+    setMessage(`Slide ${activeIndex + 1} now shows ${photo.name}.` + (fetched.aiFlags.length ? ` Warning: its metadata says generative AI was used (${fetched.aiFlags.join(", ")}).` : ""));
   });
 }
 
@@ -3986,6 +3863,11 @@ if (nextcloud) {
   });
   document.querySelectorAll("#bucket-filter button").forEach((button) => button.addEventListener("click", () => { bucket.filter = button.dataset.filter; renderBucket(); }));
   document.getElementById("bucket-manage").addEventListener("click", nextcloudAction(openSets));
+  document.getElementById("bucket-take-all").addEventListener("click", () => {
+    const ids = bucket.sets.flatMap((set) => set.photos.map((photo) => photo.id));
+    const removed = takeOutPhotos(ids);
+    if (removed) setMessage(`Took ${removed} photo slide${removed === 1 ? "" : "s"} out of the carousel. Text-only slides and your own uploads stay.`);
+  });
   document.getElementById("bucket-refresh").addEventListener("click", nextcloudAction(async () => { await loadBucket(); setMessage("The bucket is up to date with Files."); }));
 }
 

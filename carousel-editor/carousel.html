@@ -345,26 +345,27 @@
           <button type="button" id="duplicate-slide" class="action-button btn-outline">Duplicate</button>
           <button type="button" id="delete-slide" class="action-button btn-outline-danger">Delete</button>
         </div>
-        <!-- Nextcloud app: photos from the carousel's shoot sets, ready to click or drag into slides -->
-        <div id="photo-bucket" class="photo-bucket" hidden>
-          <div class="bucket-head">
-            <h3 class="font-extrabold text-[#0c3150] text-[17px]">Photo bucket</h3>
-            <span id="bucket-count" class="bucket-count"></span>
-            <button type="button" id="bucket-refresh" class="bucket-link" title="Read the set folders again, for photos added or removed in Files">Refresh</button>
-            <button type="button" id="bucket-manage" class="action-button btn-outline" title="Link set folders, add or take out whole sets, and make picks links for models">Sets…</button>
-          </div>
-          <p class="bucket-hint">Click a photo to add it after the open slide. Drag one onto the preview to swap the open slide's photo.</p>
-          <div class="bucket-bar">
-            <div id="bucket-sets" class="bucket-sets"></div>
-            <div id="bucket-filter" class="bucket-filter" role="group" aria-label="Show">
-              <button type="button" data-filter="all">All</button>
-              <button type="button" data-filter="unused">Not used</button>
-              <button type="button" data-filter="picked">♥ Picked</button>
-            </div>
-          </div>
-          <div id="bucket-grid" class="bucket-grid"></div>
-        </div>
       </section>
+      <!-- Nextcloud app: photos from the carousel's shoot sets, ready to click or drag into slides -->
+      <div id="photo-bucket" class="photo-bucket" hidden>
+        <div class="bucket-head">
+          <h3 class="font-extrabold text-[#0c3150] text-[17px]">Photo bucket</h3>
+          <span id="bucket-count" class="bucket-count"></span>
+          <button type="button" id="bucket-take-all" class="bucket-link" hidden title="Take every set photo out of the carousel">Take all out</button>
+          <button type="button" id="bucket-refresh" class="bucket-link" title="Read the set folders again, for photos added or removed in Files">Refresh</button>
+          <button type="button" id="bucket-manage" class="action-button btn-outline" title="Link set folders, add or take out whole sets, and make picks links for models">Sets…</button>
+        </div>
+        <p class="bucket-hint">Click a photo to put it on the open slide, or its ＋ to add it as a new slide. Click a ticked photo to take it out.</p>
+        <div class="bucket-bar">
+          <div id="bucket-sets" class="bucket-sets"></div>
+          <div id="bucket-filter" class="bucket-filter" role="group" aria-label="Show">
+            <button type="button" data-filter="all">All</button>
+            <button type="button" data-filter="unused">Not used</button>
+            <button type="button" data-filter="picked">♥ Picked</button>
+          </div>
+        </div>
+        <div id="bucket-grid" class="bucket-grid"></div>
+      </div>
     </aside>
   </div>
 </main>
@@ -429,11 +430,10 @@
         </ul>
         <h3>Shoot sets and model picks</h3>
         <ul>
-          <li>The <strong>Photo bucket</strong> under the slides holds every photo from the carousel's sets. Click a photo to add it as a slide after the open one, or drag it onto the preview to swap the open slide's photo. Ticked photos are already in the carousel: click one to open its slide. <strong>Not used</strong> and <strong>♥ Picked</strong> narrow it down.</li>
+          <li>The <strong>Photo bucket</strong> under the preview holds every photo from the carousel's sets. Click a photo to put it on the open slide, or its <strong>＋</strong> to add it as a new slide after the open one. You can also drag a photo onto the preview. Ticked photos are in the carousel: click one to take it out, or use <strong>Take all out</strong>. <strong>Not used</strong> and <strong>♥ Picked</strong> narrow it down.</li>
           <li><strong>Sets</strong> links folders in your Nextcloud Files to the carousel, one per set of a shoot. <strong>+ Add set folders</strong> browses your files. Tick the folders you want and press <strong>Add ticked folders</strong>, or add every sub-folder of a shoot folder at once. Click a folder's name to look inside it.</li>
-          <li>Each set shows its photos as they are in Files now, so photos you add to the folder later appear here too. Click a photo to put it in the carousel or take it out. <strong>Add all</strong>, <strong>Add picks</strong> and <strong>Take out</strong> do a whole set at once, and <strong>Add every set's photos</strong> does them all.</li>
-          <li>If a photo is deleted from its folder, the set says so and offers to take it out of the carousel.</li>
-          <li><strong>Make picks link</strong> makes a link for one model. They see every set and tap a heart on their favourites, without signing in. Their picks show here as hearts with their name, and <strong>Add picks</strong> pulls just those in.</li>
+          <li>A set is a whole folder: its photos appear in the Photo bucket as they are in Files now, so photos you add to the folder later turn up too (press <strong>Refresh</strong>).</li>
+          <li><strong>Make picks link</strong> makes a link for one model. They see every set and tap a heart on their favourites, without signing in. Their picks show here as hearts with their name, and <strong>♥ Picked</strong> in the bucket shows just those.</li>
           <li>The picks page shows previews only (never the original files) and blocks right-click, dragging and saving the page. Screenshots can't be stopped.</li>
         </ul>
       </section>

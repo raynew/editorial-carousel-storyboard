@@ -771,3 +771,8 @@ body.bucket-dragging #carousel-card { outline: 3px dashed var(--gold); outline-o
 #carousel-card.bucket-drop { outline: 3px solid var(--teal); outline-offset: 4px; }
 .nc-browser-hint { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.78rem; }
 .nc-browser-folders input { width: 1.05rem; height: 1.05rem; accent-color: var(--teal); }
+.bucket-plus { position: absolute; top: 4px; right: 4px; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%; background: rgba(12, 49, 80, 0.85); color: #fff; font-size: 0.9rem; font-weight: 800; opacity: 0; transition: opacity 0.15s; }
+.bucket-photo:hover .bucket-plus, .bucket-photo:focus-visible .bucket-plus { opacity: 1; }
+.bucket-plus:hover { background: var(--teal); }
+@media (hover: none) { .bucket-plus { opacity: 1; } }
+.bucket-photo.is-in .bucket-plus { display: none; }
