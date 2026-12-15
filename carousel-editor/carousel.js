@@ -3927,8 +3927,13 @@ if (nextcloud) {
     if (move !== undefined) {
       e.preventDefault();
       const next = tiles[Math.min(tiles.length - 1, Math.max(0, at + move))];
-      next.focus();
-      next.scrollIntoView({ block: "nearest" });
+      // Scrolls only the bucket's own grid, never the page, so the preview stays where it is
+      next.focus({ preventScroll: true });
+      const grid = next.parentElement;
+      const box = grid.getBoundingClientRect();
+      const rect = next.getBoundingClientRect();
+      if (rect.top < box.top) grid.scrollTop -= box.top - rect.top;
+      else if (rect.bottom > box.bottom) grid.scrollTop += rect.bottom - box.bottom;
       const target = bucketTilePhoto(next);
       if (target) showBucketPreview(target.set, target.photo);
     } else if (e.key === "Enter" || e.key === "+" || e.key === "=") {
@@ -3955,7 +3960,7 @@ if (nextcloud) {
       activeIndex = index;
       updateInterface();
       if (keep) showBucketPreview(keep.set, keep.photo);
-      tile.focus();
+      tile.focus({ preventScroll: true });
     }
   });
   document.getElementById("bucket-take-all").addEventListener("click", () => {
