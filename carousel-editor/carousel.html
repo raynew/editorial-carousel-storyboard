@@ -345,6 +345,25 @@
           <button type="button" id="duplicate-slide" class="action-button btn-outline">Duplicate</button>
           <button type="button" id="delete-slide" class="action-button btn-outline-danger">Delete</button>
         </div>
+        <!-- Nextcloud app: photos from the carousel's shoot sets, ready to click or drag into slides -->
+        <div id="photo-bucket" class="photo-bucket" hidden>
+          <div class="bucket-head">
+            <h3 class="font-extrabold text-[#0c3150] text-[17px]">Photo bucket</h3>
+            <span id="bucket-count" class="bucket-count"></span>
+            <button type="button" id="bucket-refresh" class="bucket-link" title="Read the set folders again, for photos added or removed in Files">Refresh</button>
+            <button type="button" id="bucket-manage" class="action-button btn-outline" title="Link set folders, add or take out whole sets, and make picks links for models">Sets…</button>
+          </div>
+          <p class="bucket-hint">Click a photo to add it after the open slide. Drag one onto the preview to swap the open slide's photo.</p>
+          <div class="bucket-bar">
+            <div id="bucket-sets" class="bucket-sets"></div>
+            <div id="bucket-filter" class="bucket-filter" role="group" aria-label="Show">
+              <button type="button" data-filter="all">All</button>
+              <button type="button" data-filter="unused">Not used</button>
+              <button type="button" data-filter="picked">♥ Picked</button>
+            </div>
+          </div>
+          <div id="bucket-grid" class="bucket-grid"></div>
+        </div>
       </section>
     </aside>
   </div>
@@ -400,7 +419,7 @@
         <h3>Saving and sharing in Nextcloud</h3>
         <ul>
           <li><strong>Save</strong> keeps the carousel in your Carousels folder in Nextcloud Files. The first save asks for a name. <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd> saves too.</li>
-          <li><strong>Carousels</strong> lists everything you've saved, newest first, with each carousel's review links. Open one from there.</li>
+          <li><strong>Carousels</strong> lists everything you've saved, newest first, with each carousel's review links. Open one from there, or <strong>Delete</strong> one you no longer need (it asks first, and the file goes to Nextcloud's Deleted files).</li>
           <li><strong>Share</strong> saves, then gives you a <strong>view-only</strong> link: anyone with it sees the deck read-only, without signing in, always the last saved version.</li>
           <li>To let someone edit, use <strong>Share ▸ Let someone edit</strong>: type their name and press <strong>Make edit link</strong>. When they save, your carousel changes too. If you both edit at once, whoever saves second is asked which version to keep.</li>
           <li>To send separate links to different people, use <strong>+ New link</strong> under a carousel in Carousels. Give it a label (e.g. "For Jane") and, if you like, an expiry date.</li>
@@ -410,6 +429,7 @@
         </ul>
         <h3>Shoot sets and model picks</h3>
         <ul>
+          <li>The <strong>Photo bucket</strong> under the slides holds every photo from the carousel's sets. Click a photo to add it as a slide after the open one, or drag it onto the preview to swap the open slide's photo. Ticked photos are already in the carousel: click one to open its slide. <strong>Not used</strong> and <strong>♥ Picked</strong> narrow it down.</li>
           <li><strong>Sets</strong> links folders in your Nextcloud Files to the carousel, one per set of a shoot. <strong>+ Add set folders</strong> browses your files. Tick the folders you want and press <strong>Add ticked folders</strong>, or add every sub-folder of a shoot folder at once. Click a folder's name to look inside it.</li>
           <li>Each set shows its photos as they are in Files now, so photos you add to the folder later appear here too. Click a photo to put it in the carousel or take it out. <strong>Add all</strong>, <strong>Add picks</strong> and <strong>Take out</strong> do a whole set at once, and <strong>Add every set's photos</strong> does them all.</li>
           <li>If a photo is deleted from its folder, the set says so and offers to take it out of the carousel.</li>

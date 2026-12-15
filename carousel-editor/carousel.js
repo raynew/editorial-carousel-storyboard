@@ -1210,6 +1210,7 @@ function renderAiNotice() {
 
 let railActiveShown = null;
 function renderRail() {
+  if (typeof markBucket === "function") markBucket();
   const rail = document.getElementById("thumbnail-rail");
   // On phones the rail scrolls sideways; rebuilding it would jump back to the start
   const railScroll = rail.scrollLeft;
@@ -2845,7 +2846,9 @@ async function saveToNextcloud({ askName = false, quiet = false } = {}) {
   if (!saved.ok) throw new Error(`Couldn't save the carousel (${saved.status}).`);
   nextcloud.etag = etagOf(saved);
   markSaved(body);
+  const renamed = nextcloud.file !== path;
   nextcloud.file = path;
+  if (renamed) loadBucket();
   showNextcloudFile();
   showSaveState(savedAt());
   if (!quiet) setMessage(`Saved "${projectName(path)}" to ${nextcloud.folder}.${autosave.on ? " Changes now save automatically." : ""}`);
@@ -2897,6 +2900,7 @@ async function loadFromNextcloud(path) {
   markSaved();
   showSaveState("");
   setMessage(`Opened "${projectName(path)}".`);
+  loadBucket();
 }
 
 // Review links are Nextcloud public link shares on the project files. Returns them by file name, newest first.
@@ -2928,6 +2932,23 @@ async function openLibrary() {
     await saveQueue;
   }
   if (choice.startsWith("open:")) await loadFromNextcloud(`${nextcloud.folder}/${choice.slice(5)}`);
+}
+
+// Moves a carousel to Nextcloud's trash, with its sets file (and so its picks links). Exported slides stay.
+// Deleting the open carousel leaves its slides in the editor as a new, unsaved carousel.
+async function deleteCarousel(path) {
+  const response = await dav("DELETE", path);
+  if (!response.ok && response.status !== 404) throw new Error(`Couldn't delete the carousel (${response.status}).`);
+  const sets = await dav("DELETE", `${nextcloud.folder}/${projectName(path)}${SETS_EXTENSION}`);
+  if (!sets.ok && sets.status !== 404) console.warn("Couldn't delete the sets file", sets.status);
+  if (path === nextcloud.file) {
+    nextcloud.file = null;
+    nextcloud.etag = null;
+    clearTimeout(autosaveTimer);
+    showNextcloudFile();
+    showSaveState("");
+    loadBucket();
+  }
 }
 
 function renderLibrary(container, files, links, notice = "") {
@@ -2963,7 +2984,28 @@ function renderLibrary(container, files, links, notice = "") {
     title.append(el("small", "", "Saved " + formatDate(file.modified, true)));
     const open = el("button", "action-button bg-[#0c3150] text-white hover:bg-[#08243a]", "Open");
     open.value = "open:" + file.name;
-    head.append(title, open);
+    // Delete asks in place first. The file goes to Nextcloud's trash, with the carousel's sets file; its links stop working.
+    const del = el("button", "action-button border border-[#b65045] text-[#9d382f] bg-transparent hover:bg-[#f8dfd8]", "Delete");
+    del.type = "button";
+    const headButtons = el("div", "nc-link-buttons");
+    del.addEventListener("click", () => {
+      const confirm = el("div", "nc-link-buttons");
+      const yes = el("button", "action-button bg-[#9d382f] text-white hover:bg-[#b65045]", "Delete carousel");
+      yes.type = "button";
+      const no = el("button", "action-button border border-[#0c3150]/30 text-[#0c3150] bg-white hover:bg-[#f7f0df]", "Keep");
+      no.type = "button";
+      no.addEventListener("click", () => confirm.replaceWith(headButtons));
+      yes.addEventListener("click", run(yes, async () => {
+        await deleteCarousel(path);
+        files = files.filter((f) => f !== file);
+        await refresh(`Deleted "${projectName(file.name)}". Its links no longer work. It's in Nextcloud's Deleted files if you need it back.`);
+      }));
+      const shares = (links.get(file.name) || []).length;
+      confirm.append(el("small", "nc-confirm-text", shares ? `Its ${shares} link${shares === 1 ? "" : "s"} will stop working.` : "It goes to Nextcloud's Deleted files."), no, yes);
+      headButtons.replaceWith(confirm);
+    });
+    headButtons.append(del, open);
+    head.append(title, headButtons);
 
     const linkList = el("ul", "nc-links");
     const shares = links.get(file.name) || [];
@@ -3315,6 +3357,44 @@ function slidesWithPhoto(id) {
 // Puts set photos in the carousel, one slide each, in the open slide's style: empty slides fill first, then new
 // slides go at the end. Each slide gets a preview sized for the export rather than the original file, which keeps
 // the carousel file small. The original's first megabyte is read for the AI metadata check.
+// A set photo for a slide: a preview sized for the export, and what its metadata says about AI
+async function fetchSetPhoto(photo) {
+  let response;
+  try {
+    response = await fetch(previewUrl(photo.id, SET_PHOTO_SIZE), { credentials: "same-origin" });
+  } catch (err) {
+    throw new Error(`Couldn't load ${photo.name}: the connection to Nextcloud failed.`);
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(`Couldn't load ${photo.name} (${(data && data.message) || response.status}).`);
+  }
+  const imageUrl = await fileToDataUrl(await response.blob());
+  // The AI check is a bonus: a photo still goes in if its original can't be read
+  let aiFlags = [];
+  try {
+    const start = await dav("GET", photo.path, { headers: { Range: "bytes=0-1048575" } });
+    if (start.ok) aiFlags = await checkPhotoForAi(await start.blob());
+  } catch (err) {
+    console.warn("Couldn't read the start of " + photo.path + " for the AI check", err);
+  }
+  return { imageUrl, aiFlags };
+}
+
+// A new slide in the style of another: a text-only or stacked slide would hide or half-show the photo
+function newSlideLike(style) {
+  const slide = createBlankSlide();
+  if (style.layout === "text-first") slide.layout = "text-first";
+  ["font", "frame", "frameColor", "borderColor", "hideBorder", "imageFit"].forEach((key) => { if (style[key] !== undefined) slide[key] = style[key]; });
+  return slide;
+}
+
+// Puts a set photo on a slide as photo 1, uncropped
+function putSetPhoto(slide, photo, setPath, { imageUrl, aiFlags }) {
+  Object.assign(slide, { imageUrl, imageName: photo.name, aiFlags, photoZoom: 1, photoSource: { fileId: photo.id, set: setPath } });
+  if (slide.focal === "custom") setPhotoPosition(slide, { x: 50, y: 50 });
+}
+
 async function addSetPhotos(setPath, photos) {
   const adding = photos.filter((photo) => !slidesWithPhoto(photo.id).length);
   if (!adding.length) return 0;
@@ -3324,36 +3404,21 @@ async function addSetPhotos(setPath, photos) {
   for (let i = 0; i < adding.length; i++) {
     const photo = adding[i];
     setMessage(`Adding photo ${i + 1} of ${adding.length}…`);
-    let response;
+    let fetched;
     try {
-      response = await fetch(previewUrl(photo.id, SET_PHOTO_SIZE), { credentials: "same-origin" });
+      fetched = await fetchSetPhoto(photo);
     } catch (err) {
-      throw new Error(`Couldn't load ${photo.name}: the connection to Nextcloud failed. Added ${i} of ${adding.length}; try again to add the rest.`);
+      if (firstAdded !== -1) { activeIndex = firstAdded; updateInterface(); }
+      throw new Error(`${err.message} Added ${i} of ${adding.length}; try again to add the rest.`);
     }
-    if (!response.ok) {
-      const data = await response.json().catch(() => null);
-      throw new Error(`Couldn't load ${photo.name} (${(data && data.message) || response.status}). Added ${i} of ${adding.length}.`);
-    }
-    const imageUrl = await fileToDataUrl(await response.blob());
-    // The AI check is a bonus: a photo still goes in if its original can't be read
-    let aiFlags = [];
-    try {
-      const start = await dav("GET", photo.path, { headers: { Range: "bytes=0-1048575" } });
-      if (start.ok) aiFlags = await checkPhotoForAi(await start.blob());
-    } catch (err) {
-      console.warn("Couldn't read the start of " + photo.path + " for the AI check", err);
-    }
-    if (aiFlags.length) flagged++;
+    if (fetched.aiFlags.length) flagged++;
 
     let index = slides.findIndex((slide) => !slide.imageUrl && slide.layout !== "text-only");
     if (index === -1) {
-      const slide = createBlankSlide();
-      if (style.layout === "text-first") slide.layout = "text-first";
-      ["font", "frame", "frameColor", "borderColor", "hideBorder", "imageFit"].forEach((key) => { if (style[key] !== undefined) slide[key] = style[key]; });
-      slides.push(slide);
+      slides.push(newSlideLike(style));
       index = slides.length - 1;
     }
-    Object.assign(slides[index], { imageUrl, imageName: photo.name, aiFlags, photoZoom: 1, photoSource: { fileId: photo.id, set: setPath } });
+    putSetPhoto(slides[index], photo, setPath, fetched);
     if (firstAdded === -1) firstAdded = index;
   }
   activeIndex = firstAdded;
@@ -3390,6 +3455,7 @@ async function openSets() {
   view.container = body;
   renderSets(view);
   await askDialog({ title: `Sets for “${projectName(nextcloud.file)}”`, body: [body], actions: [{ label: "Done", value: "done", primary: true }], wide: true });
+  showBucket(view);
 }
 
 // Reads every set folder and the picks links again
@@ -3675,7 +3741,7 @@ function renderFolderBrowser(view, run, smallButton) {
     crumb.addEventListener("click", run(crumb, async () => { view.browsing = { path: target, listing: await listFolder(target), ticked: view.browsing.ticked }; }));
     crumbs.append(crumb);
   });
-  box.append(crumbs);
+  box.append(crumbs, el("p", "nc-browser-hint", "Tick each set folder you want, then press Add ticked folders. Click a folder's name to look inside it."));
 
   const linked = new Set(view.data.sets.map((set) => set.path));
   const folders = el("ul", "nc-browser-folders");
@@ -3714,30 +3780,213 @@ function renderFolderBrowser(view, run, smallButton) {
     return `Linked ${fresh.length} set${fresh.length === 1 ? "" : "s"}. Pick photos below, or use Add all.`;
   };
   const buttons = el("div", "nc-link-buttons");
+  const others = [];
   if (path !== "/" && listing.photos.length) {
     const useThis = smallButton(`Add this folder (${listing.photos.length} photo${listing.photos.length === 1 ? "" : "s"})`, "primary");
     useThis.disabled = linked.has(path);
     useThis.addEventListener("click", run(useThis, () => addSets([path])));
     buttons.append(useThis);
+    others.push(useThis);
   }
   const useTicked = smallButton("", "primary");
   useTicked.addEventListener("click", run(useTicked, () => addSets([...ticked])));
+  // With folders ticked, the ticked ones are the only thing to add, so the other buttons step aside
   function updateTicked() {
     useTicked.textContent = `Add ${ticked.size} ticked folder${ticked.size === 1 ? "" : "s"} as sets`;
     useTicked.style.display = ticked.size ? "" : "none";
+    others.forEach((button) => { button.style.display = ticked.size ? "none" : ""; });
   }
-  updateTicked();
-  buttons.append(useTicked);
+  buttons.prepend(useTicked);
   if (listing.folders.length) {
     const useSubs = smallButton(`Add all ${listing.folders.length} sub-folder${listing.folders.length === 1 ? "" : "s"} as sets`, "primary");
     useSubs.addEventListener("click", run(useSubs, () => addSets(listing.folders.map((f) => f.path))));
     buttons.append(useSubs);
+    others.push(useSubs);
   }
   const cancel = smallButton("Cancel");
   cancel.addEventListener("click", () => { view.browsing = null; view.notice = ""; renderSets(view); });
   buttons.append(cancel);
+  updateTicked();
   box.append(buttons);
   return box;
+}
+
+// PHOTO BUCKET: every photo from the carousel's shoot sets, under the slides. Click a photo to add it as a slide
+// after the open one (or onto the open slide when it has no photo); drag one onto the preview to swap the open
+// slide's photo. Photos already in the carousel are ticked, and clicking one opens its slide. Picks show as hearts.
+// var, not const: renderRail() calls markBucket() and may run before this line
+var bucket = { sets: [], picks: new Map(), set: "all", filter: "all", busy: false };
+var bucketElement = document.getElementById("photo-bucket");
+
+// Reads the sets and picks again and redraws the bucket. Hidden until the carousel is saved.
+async function loadBucket() {
+  if (!nextcloud || !nextcloud.file) {
+    bucketElement.hidden = true;
+    return;
+  }
+  try {
+    const view = { data: await readSetsFile(), listings: new Map(), links: [] };
+    await refreshSets(view);
+    showBucket(view);
+  } catch (err) {
+    console.error(err);
+    bucketElement.hidden = false;
+    document.getElementById("bucket-grid").replaceChildren(el("p", "bucket-empty is-error", "Couldn't read the sets: " + err.message));
+  }
+}
+
+// Shows what the Sets dialog (or loadBucket) read
+function showBucket(view) {
+  bucket.sets = view.data.sets.map((set) => ({ path: set.path, name: set.path.split("/").filter(Boolean).pop() || set.path, photos: view.listings.get(set.path)?.photos || [] }));
+  bucket.picks = picksByPhoto(view);
+  if (bucket.set !== "all" && !bucket.sets.some((set) => set.path === bucket.set)) bucket.set = "all";
+  renderBucket();
+}
+
+function renderBucket() {
+  bucketElement.hidden = false;
+  const chips = document.getElementById("bucket-sets");
+  const chip = (label, value) => {
+    const button = el("button", "bucket-chip" + (bucket.set === value ? " is-on" : ""), label);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(bucket.set === value));
+    button.addEventListener("click", () => { bucket.set = value; renderBucket(); });
+    return button;
+  };
+  chips.replaceChildren(...(bucket.sets.length > 1 ? [chip("All sets", "all")] : []), ...bucket.sets.map((set) => chip(`${set.name} (${set.photos.length})`, set.path)));
+  document.querySelectorAll("#bucket-filter button").forEach((button) => {
+    const on = button.dataset.filter === bucket.filter;
+    button.classList.toggle("is-on", on);
+    button.setAttribute("aria-pressed", String(on));
+  });
+
+  const grid = document.getElementById("bucket-grid");
+  if (!bucket.sets.length) {
+    const empty = el("p", "bucket-empty", "No photos yet. Link your shoot's set folders and their photos appear here, ready to drop into slides. ");
+    const link = el("button", "bucket-link", "Add set folders");
+    link.type = "button";
+    link.addEventListener("click", nextcloudAction(openSets));
+    empty.append(link);
+    grid.replaceChildren(empty);
+    return;
+  }
+  const shown = bucket.sets
+    .filter((set) => bucket.set === "all" || set.path === bucket.set)
+    .flatMap((set) => set.photos.map((photo) => ({ set, photo })))
+    .filter(({ photo }) => bucket.filter === "all" || (bucket.filter === "picked" ? bucket.picks.has(photo.id) : !slidesWithPhoto(photo.id).length));
+  if (!shown.length) {
+    grid.replaceChildren(el("p", "bucket-empty", bucket.filter === "picked" ? "Nothing picked here yet. Send a model a picks link from Sets." : bucket.filter === "unused" ? "Every photo here is in the carousel." : "This set has no photos."));
+    return;
+  }
+  grid.replaceChildren(...shown.map(({ set, photo }) => {
+    const who = bucket.picks.get(photo.id) || [];
+    const tile = el("button", "bucket-photo");
+    tile.type = "button";
+    tile.dataset.id = photo.id;
+    tile.draggable = true;
+    const img = el("img");
+    img.src = previewUrl(photo.id, 256);
+    img.alt = photo.name;
+    img.loading = "lazy";
+    img.draggable = false;
+    tile.append(img, el("span", "bucket-tick", "✓"));
+    if (who.length) tile.append(el("span", "bucket-heart", `♥ ${who.length}`));
+    tile.title = `${set.name} · ${photo.name}${who.length ? "\nPicked by " + who.join(", ") : ""}`;
+    tile.addEventListener("click", () => bucketClick(set, photo));
+    tile.addEventListener("dragstart", (e) => {
+      e.dataTransfer.setData("application/x-set-photo", JSON.stringify({ set: set.path, photo }));
+      e.dataTransfer.effectAllowed = "copy";
+      document.body.classList.add("bucket-dragging");
+    });
+    tile.addEventListener("dragend", () => document.body.classList.remove("bucket-dragging"));
+    return tile;
+  }));
+  markBucket();
+}
+
+// Ticks the photos that are in the carousel. Runs whenever the slides change (from renderRail).
+function markBucket() {
+  if (!bucketElement || bucketElement.hidden) return;
+  bucketElement.querySelectorAll(".bucket-photo").forEach((tile) => {
+    const used = slidesWithPhoto(Number(tile.dataset.id)).length > 0;
+    tile.classList.toggle("is-in", used);
+    tile.setAttribute("aria-label", `${tile.querySelector("img").alt}${used ? ", in the carousel: click to open its slide" : ": click to add it after the open slide"}`);
+  });
+  const used = bucket.sets.reduce((n, set) => n + set.photos.filter((photo) => slidesWithPhoto(photo.id).length).length, 0);
+  const total = bucket.sets.reduce((n, set) => n + set.photos.length, 0);
+  document.getElementById("bucket-count").textContent = total ? `${used} of ${total} in the carousel` : "";
+}
+
+// Runs one bucket action at a time, showing failures under the editor
+async function bucketBusy(action) {
+  if (bucket.busy) return;
+  bucket.busy = true;
+  bucketElement.classList.add("is-busy");
+  try {
+    await action();
+  } catch (err) {
+    console.error(err);
+    setMessage("Error: " + err.message);
+  } finally {
+    bucket.busy = false;
+    bucketElement.classList.remove("is-busy");
+  }
+}
+
+function bucketClick(set, photo) {
+  const existing = slides.findIndex((slide) => slideFileId(slide) === photo.id);
+  if (existing !== -1) {
+    activeIndex = existing;
+    updateInterface();
+    setMessage(`${photo.name} is on slide ${existing + 1}.`);
+    return;
+  }
+  bucketBusy(async () => {
+    setMessage(`Adding ${photo.name}…`);
+    const fetched = await fetchSetPhoto(photo);
+    const open = slides[activeIndex];
+    if (!open.imageUrl && open.layout !== "text-only") {
+      putSetPhoto(open, photo, set.path, fetched);
+    } else {
+      const slide = newSlideLike(open);
+      putSetPhoto(slide, photo, set.path, fetched);
+      slides.splice(activeIndex + 1, 0, slide);
+      activeIndex++;
+    }
+    updateInterface();
+    setMessage(`Added ${photo.name} as slide ${activeIndex + 1}.` + (fetched.aiFlags.length ? ` Warning: its metadata says generative AI was used (${fetched.aiFlags.join(", ")}).` : ""));
+  });
+}
+
+// Dropping a bucket photo on the preview swaps the open slide's photo
+if (nextcloud) {
+  const card = document.getElementById("carousel-card");
+  card.addEventListener("dragover", (e) => {
+    if (!e.dataTransfer.types.includes("application/x-set-photo")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    card.classList.add("bucket-drop");
+  });
+  card.addEventListener("dragleave", () => card.classList.remove("bucket-drop"));
+  card.addEventListener("drop", (e) => {
+    card.classList.remove("bucket-drop");
+    const data = e.dataTransfer.getData("application/x-set-photo");
+    if (!data) return;
+    e.preventDefault();
+    const { set, photo } = JSON.parse(data);
+    const slide = slides[activeIndex];
+    if (slide.layout === "text-only") return setMessage("This slide is text only. Pick Photo above the wallpapers first, or click the photo in the bucket to add it as a new slide.");
+    bucketBusy(async () => {
+      setMessage(`Swapping in ${photo.name}…`);
+      const fetched = await fetchSetPhoto(photo);
+      putSetPhoto(slide, photo, set, fetched);
+      updateInterface();
+      setMessage(`Slide ${slides.indexOf(slide) + 1} now shows ${photo.name}.`);
+    });
+  });
+  document.querySelectorAll("#bucket-filter button").forEach((button) => button.addEventListener("click", () => { bucket.filter = button.dataset.filter; renderBucket(); }));
+  document.getElementById("bucket-manage").addEventListener("click", nextcloudAction(openSets));
+  document.getElementById("bucket-refresh").addEventListener("click", nextcloudAction(async () => { await loadBucket(); setMessage("The bucket is up to date with Files."); }));
 }
 
 // EDIT LINKS: a guest opens the shared carousel in the editor, and Save writes it back through the link

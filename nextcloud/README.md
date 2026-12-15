@@ -10,7 +10,7 @@ The editor is the same one as in `carousel-editor/`. In Nextcloud it gets more b
 
 | Button | What it does |
 | --- | --- |
-| **Carousels** | Lists your saved carousels, newest first, each with its links. Open a carousel, or copy, view, add and remove its links |
+| **Carousels** | Lists your saved carousels, newest first, each with its links. Open or delete a carousel, or copy, view, add and remove its links. **Delete** asks first, then moves the carousel and its sets file to Nextcloud's Deleted files, which stops its links (picks links too). Exported slides in `/Carousels/<name>/` stay. Deleting the open carousel keeps its slides in the editor, unsaved |
 | **Save** | Saves to `/Carousels/<name>.carousel.json`. The first save asks for a name. Ctrl/⌘+S also saves |
 | **Autosave** | After the first save, changes save themselves 3 s after the last one (straight away when the tab is hidden), only if something changed. Edit-link guests autosave too. The status next to the name shows Saving… / Saved hh:mm; the Autosave tick box turns it off (remembered per browser). If someone else saved in between, it asks Load theirs / Save mine / Cancel; Cancel pauses autosave until the next Save. Each save uploads the whole carousel, photos included |
 | **Export slides** | The final step, so it is the boldest button. **Save slides to Nextcloud**: saves, then puts every slide as a 2160 × 2700 PNG in `/Carousels/<name>/` (`slide-01.png` …). Exporting again replaces them and moves slides beyond the current count to the trash. Also **Download slides** (PNGs to this computer), **Download project file** and **Import a project file** |
@@ -48,6 +48,7 @@ Make one from **Share ▸ Let someone edit** (type their name, then **Make edit 
 - Each set lists the images directly in its folder (not sub-folders) as they are in Files now, so photos added to the folder later show up, and **Check for new photos** reads them again.
 - Click a photo to put it in the carousel or take it out. **Add all**, **Add picks** and **Take out** work on a whole set, and **Add every set's photos** / **Add every set's picks** on all of them. New slides take the open slide's style; empty slides fill first.
 - Photos come through the app's `/sets/photo` route, which only serves photos in the carousel's own sets. A slide gets a 3200 px preview of the photo, not the original file, which keeps carousel files small and is more than the 2160 × 2700 export needs. The original's first megabyte is read for the AI metadata check.
+- The **Photo bucket** under the slides shows every set photo once the carousel is saved, with set and All / Not used / ♥ Picked filters. Click a photo to add it as a slide after the open one (or onto the open slide when it has no photo), or drag it onto the preview to swap the open slide's photo. Photos already in the carousel are ticked; clicking one opens its slide. **Refresh** reads the folders again.
 - If a photo in the carousel is deleted from its folder, the set says so and offers **Take them out**. **Unlink** stops using a folder and leaves its photos in the carousel.
 - The folders are kept in `/Carousels/<name>.sets.json`, next to the carousel. Renaming the carousel leaves this file behind under the old name.
 
