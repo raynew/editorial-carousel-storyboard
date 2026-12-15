@@ -3345,6 +3345,8 @@ async function listFolder(path) {
 
 // A preview of a set photo, from the app (which checks the photo is in one of this carousel's sets)
 function previewUrl(id, size) {
+  // A guest on an edit link gets them through the link
+  if (guest) return new URL(`${host.setsUrl}/photo/${encodeURIComponent(id)}/${size}`, location.href).href;
   const url = new URL(host.setPhotoUrl, location.href);
   url.search = new URLSearchParams({ path: setsFilePath(), fileId: id, size }).toString();
   return url.href;
@@ -3382,9 +3384,9 @@ async function fetchSetPhoto(photo) {
     throw new Error(`Couldn't load ${photo.name} (${(data && data.message) || response.status}).`);
   }
   const imageUrl = await fileToDataUrl(await response.blob());
-  // The AI check is a bonus: a photo still goes in if its original can't be read
+  // The AI check is a bonus: a photo still goes in if its original can't be read (a guest can't read originals)
   let aiFlags = [];
-  try {
+  if (photo.path) try {
     const start = await dav("GET", photo.path, { headers: { Range: "bytes=0-1048575" } });
     if (start.ok) aiFlags = await checkPhotoForAi(await start.blob());
   } catch (err) {
@@ -3696,6 +3698,7 @@ var bucketElement = document.getElementById("photo-bucket");
 
 // Reads the sets and picks again and redraws the bucket. Hidden until the carousel is saved.
 async function loadBucket() {
+  if (guest) return loadGuestBucket();
   if (!nextcloud || !nextcloud.file) {
     bucketElement.hidden = true;
     return;
@@ -3708,6 +3711,23 @@ async function loadBucket() {
     console.error(err);
     bucketElement.hidden = false;
     document.getElementById("bucket-grid").replaceChildren(el("p", "bucket-empty is-error", "Couldn't read the sets: " + err.message));
+  }
+}
+
+// An edit link's guest gets the sets, photos and picks in one go from the link
+async function loadGuestBucket() {
+  try {
+    const response = await fetch(host.setsUrl, { credentials: "same-origin", cache: "no-store" });
+    if (!response.ok) throw new Error(`Nextcloud said no (${response.status}).`);
+    const data = await response.json();
+    bucket.sets = (data.sets || []).map((set) => ({ path: set.path, name: set.name, photos: set.photos || [] }));
+    bucket.picks = new Map(Object.entries(data.picks || {}).map(([id, names]) => [Number(id), names]));
+    if (bucket.set !== "all" && !bucket.sets.some((set) => set.path === bucket.set)) bucket.set = "all";
+    renderBucket();
+  } catch (err) {
+    console.error(err);
+    bucketElement.hidden = false;
+    document.getElementById("bucket-grid").replaceChildren(el("p", "bucket-empty is-error", "Couldn't read the photo sets: " + err.message));
   }
 }
 
@@ -3738,6 +3758,10 @@ function renderBucket() {
 
   const grid = document.getElementById("bucket-grid");
   if (!bucket.sets.length) {
+    if (guest) {
+      grid.replaceChildren(el("p", "bucket-empty", "There are no shoot photos linked to this carousel yet."));
+      return;
+    }
     const empty = el("p", "bucket-empty", "No photos yet. Link your shoot's set folders and their photos appear here, ready to drop into slides. ");
     const link = el("button", "bucket-link", "Add set folders");
     link.type = "button";
@@ -3869,7 +3893,7 @@ function bucketAdd(set, photo, asNew) {
 }
 
 // Dropping a bucket photo on the preview swaps the open slide's photo
-if (nextcloud) {
+if (nextcloud || guest) {
   const card = document.getElementById("carousel-card");
   card.addEventListener("dragover", (e) => {
     if (!e.dataTransfer.types.includes("application/x-set-photo")) return;
@@ -3895,7 +3919,8 @@ if (nextcloud) {
     });
   });
   document.querySelectorAll("#bucket-filter button").forEach((button) => button.addEventListener("click", () => { bucket.filter = button.dataset.filter; renderBucket(); }));
-  document.getElementById("bucket-manage").addEventListener("click", nextcloudAction(openSets));
+  if (guest) document.getElementById("bucket-manage").remove();
+  else document.getElementById("bucket-manage").addEventListener("click", nextcloudAction(openSets));
   const fromPreview = (action) => () => {
     if (!bucketPreview) return;
     const { set, photo } = bucketPreview;
@@ -4073,14 +4098,12 @@ if (nextcloud) {
 
 if (guest) {
   // Only what a guest can do: save back through the link, review, and download
-  ["nextcloud-open", "nextcloud-share", "nextcloud-sets", "export-to-nextcloud"].forEach((id) => document.getElementById(id).remove());
+  // No Export slides menu either: a guest edits, the owner exports
+  ["nextcloud-open", "nextcloud-share", "nextcloud-sets", "export-to-nextcloud", "export-menu"].forEach((id) => document.getElementById(id).remove());
   document.getElementById("help-guest").hidden = false;
   // Importing a file would replace the shared carousel wholesale, so guests don't get it
   document.getElementById("import-project-button").remove();
-  moveFileActionsToExportMenu([
-    ["download-carousel", "Download slides", "PNGs to this computer"],
-    ["export-project", "Download project file", "The carousel, photos included, as one file"]
-  ]);
+  document.getElementById("file-actions").remove();
   const file = document.getElementById("nextcloud-file");
   file.textContent = guest.name ? `${guest.title} · editing as ${guest.name}` : guest.title;
   file.title = "You're editing a carousel shared with you. Save sends your changes back to whoever shared it.";
@@ -4097,7 +4120,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
   const params = new URLSearchParams(location.search);
   if (nextcloud) markSaved();
-  if (guest) nextcloudAction(loadGuestProject)();
+  if (guest) nextcloudAction(async () => { await loadGuestProject(); await loadBucket(); })();
   else if (host.host === "nextcloud-review") {
     // A Nextcloud review link: the page comes with the address of the shared project
     openReview({ fromEditor: false });

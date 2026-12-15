@@ -36,7 +36,7 @@ A review link is an ordinary Nextcloud public link share of the project file, re
 Make one from **Share ▸ Let someone edit** (type their name, then **Make edit link**) or from **Carousels ▸ + New link ▸ Can edit** (which also takes an expiry date). A **Can edit** link opens the editor instead of review mode, for anyone with the link, without signing in. It needs a name: the label, shown to the guest as "editing as Jane".
 
 - The guest's **Save** writes straight into your carousel file, so you see their changes in Carousels, and every link to it shows the latest version. Nextcloud keeps the earlier versions (Files ▸ the file ▸ Versions).
-- A guest can also use review mode and download the slides as PNGs or the project file. They can't see your other carousels, make links or save to your Files anywhere else.
+- A guest can also use review mode, and gets the **Photo bucket** with the carousel's set photos (through `/s/{token}/sets` and `/s/{token}/sets/photo/{id}/{size}`, edit links only), with its keys and the models' picks. They don't get **Export slides** (no PNG or project downloads), and can't see your other carousels, make links, change the sets or save to your Files anywhere else.
 - Saves are checked against the version each editor opened. If you and a guest (or two guests) edit at once, whoever saves second is told it changed and chooses to load the other version or save over it. This applies to your own Save too.
 - An edit link is a public link share with edit permission. If an admin turns off "Allow public uploads" in Sharing settings, Nextcloud won't make one, and Carousels says so.
 - Anyone who has the link can edit, so send it only to the person it's for, and remove it when they're done.

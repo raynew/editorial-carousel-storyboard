@@ -30,6 +30,19 @@ class ShootSets {
 	) {
 	}
 
+	/**
+	 * The sets file next to a carousel file, if it has one
+	 */
+	public static function setsFileFor(File $carousel): ?File {
+		$name = preg_replace('/(\.carousel)?\.json$/i', '', $carousel->getName()) . self::EXTENSION;
+		try {
+			$node = $carousel->getParent()->get($name);
+		} catch (NotFoundException) {
+			return null;
+		}
+		return $node instanceof File ? $node : null;
+	}
+
 	public static function isSetsFile(string $name): bool {
 		return str_ends_with(strtolower($name), self::EXTENSION);
 	}
@@ -61,7 +74,7 @@ class ShootSets {
 	 * Every set with its photos (images directly in the folder, in file name order). A folder that has been moved
 	 * or deleted comes back with missing set and no photos.
 	 *
-	 * @return list<array{name: string, missing: bool, photos: list<array{id: int, name: string}>}>
+	 * @return list<array{path: string, name: string, missing: bool, photos: list<array{id: int, name: string}>}>
 	 */
 	public function listSets(string $owner, File $setsFile): array {
 		$userFolder = $this->rootFolder->getUserFolder($owner);
@@ -71,11 +84,11 @@ class ShootSets {
 			try {
 				$folder = $userFolder->get($path);
 			} catch (NotFoundException) {
-				$sets[] = ['name' => $name, 'missing' => true, 'photos' => []];
+				$sets[] = ['path' => $path, 'name' => $name, 'missing' => true, 'photos' => []];
 				continue;
 			}
 			if (!$folder instanceof Folder) {
-				$sets[] = ['name' => $name, 'missing' => true, 'photos' => []];
+				$sets[] = ['path' => $path, 'name' => $name, 'missing' => true, 'photos' => []];
 				continue;
 			}
 			$photos = [];
@@ -85,7 +98,7 @@ class ShootSets {
 				}
 			}
 			usort($photos, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
-			$sets[] = ['name' => $name, 'missing' => false, 'photos' => $photos];
+			$sets[] = ['path' => $path, 'name' => $name, 'missing' => false, 'photos' => $photos];
 		}
 		return $sets;
 	}

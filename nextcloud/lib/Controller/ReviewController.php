@@ -15,11 +15,13 @@ use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\DataDisplayResponse;
+use OCP\AppFramework\Http\FileDisplayResponse;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\Response;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\Constants;
 use OCP\Files\File;
+use OCP\IPreview;
 use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\Util;
@@ -39,6 +41,8 @@ class ReviewController extends Controller {
 		private IManager $shareManager,
 		private IURLGenerator $urlGenerator,
 		private EditorPage $editorPage,
+		private ShootSets $shootSets,
+		private IPreview $preview,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -63,6 +67,8 @@ class ReviewController extends Controller {
 				'project-name' => $file->getName(),
 				// The name the owner gave the link, e.g. "Jane"
 				'guest-name' => $share->getLabel(),
+				// The carousel's shoot sets, for the Photo bucket
+				'sets-url' => $this->urlGenerator->linkToRoute('carousel_editor.review.sets', ['token' => $token]),
 				'requesttoken' => Util::callRegister(),
 			]);
 		}
@@ -136,6 +142,75 @@ class ReviewController extends Controller {
 		}
 		$file->putContent($body);
 		return new JSONResponse(['etag' => $file->getEtag()], Http::STATUS_OK, ['ETag' => '"' . $file->getEtag() . '"']);
+	}
+
+	/**
+	 * The carousel's shoot sets with their photos, and who picked which, for an edit link's Photo bucket
+	 */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	#[BruteForceProtection(action: 'carousel_editor_review')]
+	#[AnonRateLimit(limit: 60, period: 60)]
+	#[FrontpageRoute(verb: 'GET', url: '/s/{token}/sets')]
+	public function sets(string $token): Response {
+		$share = $this->findShare($token);
+		if (is_string($share)) {
+			return $this->unavailable($share);
+		}
+		if (!$this->canEdit($share)) {
+			return new JSONResponse(['message' => 'This link is for viewing only.'], Http::STATUS_FORBIDDEN);
+		}
+		/** @var File $file */
+		$file = $share->getNode();
+		$setsFile = ShootSets::setsFileFor($file);
+		if ($setsFile === null) {
+			return new JSONResponse(['sets' => [], 'picks' => new \stdClass()], Http::STATUS_OK, ['Cache-Control' => 'no-store']);
+		}
+		$owner = $share->getShareOwner();
+		$picks = [];
+		foreach ($this->shareManager->getSharesBy($owner, IShare::TYPE_LINK, $setsFile, false, -1) as $link) {
+			foreach ($this->shootSets->getPicks($owner, $link->getId()) as $id) {
+				$picks[$id][] = (string)$link->getLabel();
+			}
+		}
+		$sets = array_values(array_filter($this->shootSets->listSets($owner, $setsFile), static fn (array $set): bool => !$set['missing']));
+		return new JSONResponse(['sets' => $sets, 'picks' => $picks === [] ? new \stdClass() : $picks], Http::STATUS_OK, ['Cache-Control' => 'no-store']);
+	}
+
+	/**
+	 * A preview of a set photo for an edit link: size is in pixels, at most 3200
+	 */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	#[BruteForceProtection(action: 'carousel_editor_review')]
+	// The bucket shows every photo of every set as a thumbnail
+	#[AnonRateLimit(limit: 1500, period: 60)]
+	#[FrontpageRoute(verb: 'GET', url: '/s/{token}/sets/photo/{fileId}/{size}')]
+	public function setPhoto(string $token, int $fileId, int $size): Response {
+		$share = $this->findShare($token);
+		if (is_string($share)) {
+			return $this->unavailable($share);
+		}
+		if (!$this->canEdit($share)) {
+			return new JSONResponse(['message' => 'This link is for viewing only.'], Http::STATUS_FORBIDDEN);
+		}
+		/** @var File $file */
+		$file = $share->getNode();
+		$setsFile = ShootSets::setsFileFor($file);
+		$photo = $setsFile === null ? null : $this->shootSets->findPhoto($share->getShareOwner(), $setsFile, $fileId);
+		if ($photo === null) {
+			return new JSONResponse(['message' => 'That photo isn\'t in this carousel\'s sets.'], Http::STATUS_NOT_FOUND);
+		}
+		$size = max(64, min(3200, $size));
+		try {
+			$preview = $this->preview->getPreview($photo, $size, $size);
+		} catch (\Exception) {
+			return new JSONResponse(['message' => 'Nextcloud couldn\'t make a preview of ' . $photo->getName() . '.'], Http::STATUS_NOT_FOUND);
+		}
+		return new FileDisplayResponse($preview, Http::STATUS_OK, [
+			'Content-Type' => $preview->getMimeType(),
+			'Cache-Control' => 'private, max-age=3600',
+		]);
 	}
 
 	/** Embedded photos make project files large, but not this large */
