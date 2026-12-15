@@ -12,7 +12,7 @@ npm run --silent build:css
 
 rm -rf "$OUT"
 mkdir -p "$OUT/editor"
-cp -R nextcloud/appinfo nextcloud/lib nextcloud/templates nextcloud/css nextcloud/img "$OUT/"
+cp -R nextcloud/appinfo nextcloud/lib nextcloud/templates nextcloud/css nextcloud/img nextcloud/picks "$OUT/"
 cp -R carousel-editor/carousel.html carousel-editor/carousel.js carousel-editor/carousel.css carousel-editor/tailwind.css carousel-editor/fonts "$OUT/editor/"
 find "$OUT" -name .DS_Store -delete
 

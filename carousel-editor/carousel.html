@@ -28,6 +28,7 @@
             <label class="autosave-toggle" title="Once the carousel is saved, changes save themselves a few seconds after you stop"><input type="checkbox" id="autosave-toggle"> Autosave</label>
           </span>
           <button type="button" id="nextcloud-open" class="action-button btn-outline-light" title="Your saved carousels and their review links">Carousels</button>
+          <button type="button" id="nextcloud-sets" class="action-button btn-outline-light" title="Pull photos in from your shoot's set folders, and send models a link to pick their favourites">Sets</button>
           <button type="button" id="nextcloud-save" class="action-button btn-outline-light" title="Save this carousel to your Carousels folder">Save</button>
           <button type="button" id="nextcloud-share" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]" title="Save, then get a view-only link, or a link that lets someone edit">Share</button>
           <details id="export-menu" class="export-menu">
@@ -303,6 +304,14 @@
           </div>
           <div class="card-watermark" hidden></div>
         </article>
+        <!-- Nextcloud app: shown while a Photo bucket photo is on the preview, before it goes on a slide -->
+        <div id="bucket-preview-bar" class="bucket-preview-bar" hidden>
+          <span id="bucket-preview-name" class="bucket-preview-name"></span>
+          <button type="button" id="bucket-preview-put" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]">Put on this slide</button>
+          <button type="button" id="bucket-preview-add" class="action-button btn-outline-light">＋ Add as new slide</button>
+          <button type="button" id="bucket-preview-out" class="action-button btn-outline-light">Take out of carousel</button>
+          <button type="button" id="bucket-preview-cancel" class="action-button btn-outline-light">Cancel</button>
+        </div>
       </div>
 
       <section class="mt-6">
@@ -345,6 +354,26 @@
           <button type="button" id="delete-slide" class="action-button btn-outline-danger">Delete</button>
         </div>
       </section>
+      <!-- Nextcloud app: photos from the carousel's shoot sets, ready to click or drag into slides -->
+      <div id="photo-bucket" class="photo-bucket" hidden>
+        <div class="bucket-head">
+          <h3 class="font-extrabold text-[#0c3150] text-[17px]">Photo bucket</h3>
+          <span id="bucket-count" class="bucket-count"></span>
+          <button type="button" id="bucket-take-all" class="bucket-link" hidden title="Take every set photo out of the carousel">Take all out</button>
+          <button type="button" id="bucket-refresh" class="bucket-link" title="Read the set folders again, for photos added or removed in Files">Refresh</button>
+          <button type="button" id="bucket-manage" class="action-button btn-outline" title="Link set folders, add or take out whole sets, and make picks links for models">Sets…</button>
+        </div>
+        <p class="bucket-hint">Click a photo to see it on the preview, then put it on the slide or add it as a new one. Its ＋ adds it as a new slide straight away. Use the arrow keys to browse, and Enter to add a photo as a new slide.</p>
+        <div class="bucket-bar">
+          <div id="bucket-sets" class="bucket-sets"></div>
+          <div id="bucket-filter" class="bucket-filter" role="group" aria-label="Show">
+            <button type="button" data-filter="all">All</button>
+            <button type="button" data-filter="unused">Not used</button>
+            <button type="button" data-filter="picked">♥ Picked</button>
+          </div>
+        </div>
+        <div id="bucket-grid" class="bucket-grid"></div>
+      </div>
     </aside>
   </div>
 </main>
@@ -392,20 +421,29 @@
         <ul>
           <li>This carousel was shared with you to edit. Change anything you like, then press <strong>Save</strong> (or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd>). Your changes go back to whoever shared it, and this link always opens the last saved version.</li>
           <li>If someone else saved it while you were editing, Save asks whether to load their version or save yours over it.</li>
-          <li><strong>Review mode</strong> shows the deck the way a reviewer sees it. <strong>Export slides</strong> downloads the slides as PNGs.</li>
+          <li><strong>Review mode</strong> shows the deck the way a reviewer sees it.</li>
+          <li>The <strong>Photo bucket</strong> under the preview holds the shoot's photos. Click one to see it on the preview, then <strong>Put on this slide</strong> or <strong>＋ Add as new slide</strong>. With a photo selected, the arrow keys browse, <kbd>Enter</kbd> adds it as a new slide and <kbd>Delete</kbd> takes a ticked photo out.</li>
         </ul>
       </section>
       <section id="help-nextcloud" hidden>
         <h3>Saving and sharing in Nextcloud</h3>
         <ul>
           <li><strong>Save</strong> keeps the carousel in your Carousels folder in Nextcloud Files. The first save asks for a name. <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd> saves too.</li>
-          <li><strong>Carousels</strong> lists everything you've saved, newest first, with each carousel's review links. Open one from there.</li>
+          <li><strong>Carousels</strong> lists everything you've saved, newest first, with each carousel's review links. Open one from there, or <strong>Delete</strong> one you no longer need (it asks first, and the file goes to Nextcloud's Deleted files).</li>
           <li><strong>Share</strong> saves, then gives you a <strong>view-only</strong> link: anyone with it sees the deck read-only, without signing in, always the last saved version.</li>
           <li>To let someone edit, use <strong>Share ▸ Let someone edit</strong>: type their name and press <strong>Make edit link</strong>. When they save, your carousel changes too. If you both edit at once, whoever saves second is asked which version to keep.</li>
           <li>To send separate links to different people, use <strong>+ New link</strong> under a carousel in Carousels. Give it a label (e.g. "For Jane") and, if you like, an expiry date.</li>
           <li>In Carousels, <strong>+ New link</strong> can also make an edit link (choose <strong>Can edit</strong>), with an expiry date if you like.</li>
           <li><strong>Remove</strong> next to a link stops it working straight away. Links can also be managed from the file's sharing settings in Files.</li>
           <li>Links with a password don't work as review links yet.</li>
+        </ul>
+        <h3>Shoot sets and model picks</h3>
+        <ul>
+          <li>The <strong>Photo bucket</strong> under the preview holds every photo from the carousel's sets. Click a photo to see it on the preview without changing anything, then press <strong>Put on this slide</strong> or <strong>＋ Add as new slide</strong> (or <strong>Cancel</strong>). A photo's own <strong>＋</strong> adds it as a new slide straight away, and dragging a photo onto the preview swaps the open slide's photo. Ticked photos are in the carousel: click one and press <strong>Take out of carousel</strong>, or use <strong>Take all out</strong>. Keys in the bucket: arrows move between photos (each shows on the preview), <kbd>Enter</kbd> adds it as a new slide after the open one, <kbd>Shift</kbd>+<kbd>Enter</kbd> puts it on the open slide, <kbd>Delete</kbd> takes a ticked photo out, <kbd>[</kbd> and <kbd>]</kbd> change the open slide, <kbd>Esc</kbd> cancels. <strong>Not used</strong> and <strong>♥ Picked</strong> narrow it down.</li>
+          <li><strong>Sets</strong> links folders in your Nextcloud Files to the carousel, one per set of a shoot. <strong>+ Add set folders</strong> browses your files. Tick the folders you want and press <strong>Add ticked folders</strong>, or add every sub-folder of a shoot folder at once. Click a folder's name to look inside it.</li>
+          <li>A set is a whole folder: its photos appear in the Photo bucket as they are in Files now, so photos you add to the folder later turn up too (press <strong>Refresh</strong>).</li>
+          <li><strong>Make picks link</strong> makes a link for one model. They see every set and tap a heart on their favourites, without signing in. Their picks show here as hearts with their name, and <strong>♥ Picked</strong> in the bucket shows just those.</li>
+          <li>The picks page shows previews only (never the original files) and blocks right-click, dragging and saving the page. Screenshots can't be stopped.</li>
         </ul>
       </section>
       <section>

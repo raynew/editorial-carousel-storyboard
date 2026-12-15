@@ -730,6 +730,11 @@ function fillEditor() {
 }
 
 function paintCard(slide, card = document.getElementById("carousel-card")) {
+  // A photo being looked at from the Photo bucket shows on the open slide's preview without changing the slide
+  const looking = typeof bucketPreview !== "undefined" && bucketPreview;
+  if (looking && card.id === "carousel-card" && slide === slides[activeIndex]) {
+    slide = { ...slide, imageUrl: looking.url, photoZoom: 1, photoPosition: { x: 50, y: 50 }, focal: "center", layout: slide.layout === "text-only" ? "photo-first" : slide.layout };
+  }
   const photo = card.querySelector(".photo-surface");
   const photo2 = card.querySelector(".photo-surface-2");
   const content = card.querySelector(".card-content");
@@ -1151,13 +1156,21 @@ function findDuplicatePhotos() {
   const photos = [];
   slides.forEach((slide, index) => {
     if (slide.layout === "text-only") return; // its photo is kept but not shown or exported
-    [slide.imageUrl && slide.imageName, slide.imageUrl2 && slide.imageName2].forEach((name) => {
-      if (name) photos.push({ name, index, base: name.toLowerCase().replace(/\.[^.]+$/, "") });
+    [slide.imageUrl && slide.imageName, slide.imageUrl2 && slide.imageName2].forEach((name, n) => {
+      if (name) photos.push({ name, index, first: n === 0, base: name.toLowerCase().replace(/\.[^.]+$/, "") });
     });
   });
   const bases = new Set(photos.map((photo) => photo.base));
   const groups = new Map();
   photos.forEach((photo) => {
+    // Photo 1 from a shoot set is known by its Nextcloud file, as every set may have an IMG_1.jpg
+    const source = photo.first && slides[photo.index].photoSource;
+    if (source) {
+      const key = "set-photo:" + source.fileId;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(photo);
+      return;
+    }
     const stripped = photo.base.replace(COPY_SUFFIX, "");
     const isNamedCopy = /copy(\s*\d+)?(\s*\(\d+\))?$/.test(photo.base);
     const key = isNamedCopy || bases.has(stripped) ? stripped : photo.base;
@@ -1202,6 +1215,7 @@ function renderAiNotice() {
 
 let railActiveShown = null;
 function renderRail() {
+  if (typeof markBucket === "function") markBucket();
   const rail = document.getElementById("thumbnail-rail");
   // On phones the rail scrolls sideways; rebuilding it would jump back to the start
   const railScroll = rail.scrollLeft;
@@ -1426,10 +1440,15 @@ function applyTextLayout() {
   const allTextHidden = slides.every((slide) => slide.hideText);
   document.querySelector(".workspace-grid").classList.toggle("text-collapsed", allTextHidden);
   const railColumn = document.getElementById(allTextHidden ? "rail-slot-editor" : "preview-column");
-  if (railDropZone.parentElement !== railColumn) railColumn.appendChild(railDropZone);
+  // In the preview column the slides sit above the Photo bucket; with all text hidden they move left, and the bucket
+  // takes their place under the preview
+  const before = railColumn.id === "preview-column" ? document.getElementById("photo-bucket") : null;
+  if (railDropZone.parentElement !== railColumn || railDropZone.nextElementSibling !== before) railColumn.insertBefore(railDropZone, before);
 }
 
 function updateInterface() {
+  // Moving to another slide (or adding or removing slides) ends a look at a bucket photo
+  if (typeof bucketPreview !== "undefined" && bucketPreview && (bucketPreview.slide !== slides[activeIndex])) endBucketPreview(false);
   scheduleAutosave();
   normalizeNumbers();
   fillEditor();
@@ -1670,6 +1689,7 @@ document.getElementById('image-upload').addEventListener('change', async functio
     const slide = slides[activeIndex];
     slide.imageName = file.name;
     slide.aiFlags = [];
+    delete slide.photoSource; // no longer a photo from a shoot set
     // A new photo starts uncropped: the old zoom and custom position were for the old one
     slide.photoZoom = 1;
     if (slide.focal === "custom") setPhotoPosition(slide, { x: 50, y: 50 });
@@ -1756,6 +1776,7 @@ document.getElementById('folder-upload').addEventListener('change', async functi
     if (slideIndex === slides.length) slides.push(createBlankSlide());
     if (firstFilled === -1) firstFilled = slideIndex;
     slides[slideIndex].imageName = file.name;
+    delete slides[slideIndex].photoSource;
     slides[slideIndex].imageUrl = await fileToDataUrl(file);
     slides[slideIndex].aiFlags = await checkPhotoForAi(file);
     if (slides[slideIndex].aiFlags.length) flagged++;
@@ -2060,6 +2081,8 @@ function findSlideInAdjacentRow(direction) {
 
 document.addEventListener("keydown", (e) => {
   if (review.active || railDrag || document.querySelector("dialog[open]") || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+  // The Photo bucket has its own keys (see PHOTO BUCKET)
+  if (e.target.closest && e.target.closest("#photo-bucket")) return;
 
   if (e.key === "Delete" || e.key === "Backspace") {
     e.preventDefault();
@@ -2726,7 +2749,8 @@ async function listProjects() {
       name: decodeURIComponent(entry.getElementsByTagNameNS("DAV:", "href")[0].textContent.split("/").filter(Boolean).pop()),
       modified: new Date(entry.getElementsByTagNameNS("DAV:", "getlastmodified")[0]?.textContent || 0)
     }))
-    .filter((file) => file.name.toLowerCase().endsWith(".json"))
+    // A carousel's sets file sits next to it (see SETS)
+    .filter((file) => file.name.toLowerCase().endsWith(".json") && !file.name.toLowerCase().endsWith(SETS_EXTENSION))
     .sort((a, b) => b.modified - a.modified);
 }
 
@@ -2834,7 +2858,9 @@ async function saveToNextcloud({ askName = false, quiet = false } = {}) {
   if (!saved.ok) throw new Error(`Couldn't save the carousel (${saved.status}).`);
   nextcloud.etag = etagOf(saved);
   markSaved(body);
+  const renamed = nextcloud.file !== path;
   nextcloud.file = path;
+  if (renamed) loadBucket();
   showNextcloudFile();
   showSaveState(savedAt());
   if (!quiet) setMessage(`Saved "${projectName(path)}" to ${nextcloud.folder}.${autosave.on ? " Changes now save automatically." : ""}`);
@@ -2886,6 +2912,7 @@ async function loadFromNextcloud(path) {
   markSaved();
   showSaveState("");
   setMessage(`Opened "${projectName(path)}".`);
+  loadBucket();
 }
 
 // Review links are Nextcloud public link shares on the project files. Returns them by file name, newest first.
@@ -2917,6 +2944,23 @@ async function openLibrary() {
     await saveQueue;
   }
   if (choice.startsWith("open:")) await loadFromNextcloud(`${nextcloud.folder}/${choice.slice(5)}`);
+}
+
+// Moves a carousel to Nextcloud's trash, with its sets file (and so its picks links). Exported slides stay.
+// Deleting the open carousel leaves its slides in the editor as a new, unsaved carousel.
+async function deleteCarousel(path) {
+  const response = await dav("DELETE", path);
+  if (!response.ok && response.status !== 404) throw new Error(`Couldn't delete the carousel (${response.status}).`);
+  const sets = await dav("DELETE", `${nextcloud.folder}/${projectName(path)}${SETS_EXTENSION}`);
+  if (!sets.ok && sets.status !== 404) console.warn("Couldn't delete the sets file", sets.status);
+  if (path === nextcloud.file) {
+    nextcloud.file = null;
+    nextcloud.etag = null;
+    clearTimeout(autosaveTimer);
+    showNextcloudFile();
+    showSaveState("");
+    loadBucket();
+  }
 }
 
 function renderLibrary(container, files, links, notice = "") {
@@ -2952,7 +2996,28 @@ function renderLibrary(container, files, links, notice = "") {
     title.append(el("small", "", "Saved " + formatDate(file.modified, true)));
     const open = el("button", "action-button bg-[#0c3150] text-white hover:bg-[#08243a]", "Open");
     open.value = "open:" + file.name;
-    head.append(title, open);
+    // Delete asks in place first. The file goes to Nextcloud's trash, with the carousel's sets file; its links stop working.
+    const del = el("button", "action-button border border-[#b65045] text-[#9d382f] bg-transparent hover:bg-[#f8dfd8]", "Delete");
+    del.type = "button";
+    const headButtons = el("div", "nc-link-buttons");
+    del.addEventListener("click", () => {
+      const confirm = el("div", "nc-link-buttons");
+      const yes = el("button", "action-button bg-[#9d382f] text-white hover:bg-[#b65045]", "Delete carousel");
+      yes.type = "button";
+      const no = el("button", "action-button border border-[#0c3150]/30 text-[#0c3150] bg-white hover:bg-[#f7f0df]", "Keep");
+      no.type = "button";
+      no.addEventListener("click", () => confirm.replaceWith(headButtons));
+      yes.addEventListener("click", run(yes, async () => {
+        await deleteCarousel(path);
+        files = files.filter((f) => f !== file);
+        await refresh(`Deleted "${projectName(file.name)}". Its links no longer work. It's in Nextcloud's Deleted files if you need it back.`);
+      }));
+      const shares = (links.get(file.name) || []).length;
+      confirm.append(el("small", "nc-confirm-text", shares ? `Its ${shares} link${shares === 1 ? "" : "s"} will stop working.` : "It goes to Nextcloud's Deleted files."), no, yes);
+      headButtons.replaceWith(confirm);
+    });
+    headButtons.append(del, open);
+    head.append(title, headButtons);
 
     const linkList = el("ul", "nc-links");
     const shares = links.get(file.name) || [];
@@ -3226,6 +3291,711 @@ async function exportSlidesToNextcloud() {
   });
 }
 
+// SETS: Nextcloud folders (one per set of a shoot) linked to the carousel. The Sets dialog lists each folder's
+// photos as they are in Files now, so photos added later show up and deleted ones are noticed. Photos go in and out
+// of the carousel from there, and picks links let models heart their favourites (see nextcloud/picks/).
+// The folders are kept in /Carousels/<name>.sets.json, next to the carousel: {"sets": [{"path": "/Photos/Shoot/Set 1"}]}.
+// A slide made from a set photo remembers where it came from in photoSource: { fileId, set }.
+const SETS_EXTENSION = ".sets.json";
+const SET_PHOTO_SIZE = 3200; // the long edge of the preview a slide gets: more than the 2160 × 2700 export needs
+
+function setsFilePath() {
+  return `${nextcloud.folder}/${projectName(nextcloud.file)}${SETS_EXTENSION}`;
+}
+
+async function readSetsFile() {
+  const response = await dav("GET", setsFilePath());
+  if (response.status === 404) return { sets: [] };
+  if (!response.ok) throw new Error(`Couldn't read the carousel's sets (${response.status}).`);
+  const data = await response.json().catch(() => ({}));
+  const sets = Array.isArray(data.sets) ? data.sets.filter((set) => set && typeof set.path === "string" && set.path) : [];
+  return { sets };
+}
+
+async function writeSetsFile(data) {
+  const response = await dav("PUT", setsFilePath(), { body: JSON.stringify(data, null, 2), headers: { "Content-Type": "application/json" } });
+  if (!response.ok) throw new Error(`Couldn't save the carousel's sets (${response.status}).`);
+}
+
+// A folder's sub-folders and photos (images directly in it), in file name order. null if the folder is gone.
+async function listFolder(path) {
+  const response = await dav("PROPFIND", path, {
+    headers: { Depth: "1", "Content-Type": "application/xml; charset=utf-8" },
+    body: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop><d:resourcetype/><d:getcontenttype/><oc:fileid/></d:prop></d:propfind>'
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Couldn't read the folder ${path} (${response.status}).`);
+  const xml = new DOMParser().parseFromString(await response.text(), "application/xml");
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+  const folders = [];
+  const photos = [];
+  [...xml.getElementsByTagNameNS("DAV:", "response")].slice(1).forEach((entry) => {
+    const name = decodeURIComponent(entry.getElementsByTagNameNS("DAV:", "href")[0].textContent.split("/").filter(Boolean).pop());
+    if (name.startsWith(".")) return;
+    if (entry.getElementsByTagNameNS("DAV:", "collection").length) {
+      folders.push({ name, path: `${path.replace(/\/$/, "")}/${name}` });
+      return;
+    }
+    const type = entry.getElementsByTagNameNS("DAV:", "getcontenttype")[0]?.textContent || "";
+    const id = Number(entry.getElementsByTagNameNS("http://owncloud.org/ns", "fileid")[0]?.textContent);
+    if (type.startsWith("image/") && id) photos.push({ id, name, path: `${path.replace(/\/$/, "")}/${name}` });
+  });
+  return { folders: folders.sort(byName), photos: photos.sort(byName) };
+}
+
+// A preview of a set photo, from the app (which checks the photo is in one of this carousel's sets)
+function previewUrl(id, size) {
+  // A guest on an edit link gets them through the link
+  if (guest) return new URL(`${host.setsUrl}/photo/${encodeURIComponent(id)}/${size}`, location.href).href;
+  const url = new URL(host.setPhotoUrl, location.href);
+  url.search = new URLSearchParams({ path: setsFilePath(), fileId: id, size }).toString();
+  return url.href;
+}
+
+async function setsApi(method, params) {
+  const url = new URL(host.setsUrl, location.href);
+  let body;
+  if (method === "GET") Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
+  else body = new URLSearchParams(params);
+  const response = await fetch(url, { method, body, credentials: "same-origin", headers: { requesttoken: requestToken(), Accept: "application/json" } });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error((data && data.message) || `Nextcloud said no (${response.status}).`);
+  return data;
+}
+
+const slideFileId = (slide) => (slide.photoSource && slide.imageUrl ? slide.photoSource.fileId : null);
+function slidesWithPhoto(id) {
+  return slides.filter((slide) => slideFileId(slide) === id);
+}
+
+// Puts set photos in the carousel, one slide each, in the open slide's style: empty slides fill first, then new
+// slides go at the end. Each slide gets a preview sized for the export rather than the original file, which keeps
+// the carousel file small. The original's first megabyte is read for the AI metadata check.
+// A set photo for a slide: a preview sized for the export, and what its metadata says about AI
+async function fetchSetPhoto(photo) {
+  let response;
+  try {
+    response = await fetch(previewUrl(photo.id, SET_PHOTO_SIZE), { credentials: "same-origin" });
+  } catch (err) {
+    throw new Error(`Couldn't load ${photo.name}: the connection to Nextcloud failed.`);
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(`Couldn't load ${photo.name} (${(data && data.message) || response.status}).`);
+  }
+  const imageUrl = await fileToDataUrl(await response.blob());
+  // The AI check is a bonus: a photo still goes in if its original can't be read (a guest can't read originals)
+  let aiFlags = [];
+  if (photo.path) try {
+    const start = await dav("GET", photo.path, { headers: { Range: "bytes=0-1048575" } });
+    if (start.ok) aiFlags = await checkPhotoForAi(await start.blob());
+  } catch (err) {
+    console.warn("Couldn't read the start of " + photo.path + " for the AI check", err);
+  }
+  return { imageUrl, aiFlags };
+}
+
+// A new slide in the style of another: a text-only or stacked slide would hide or half-show the photo
+function newSlideLike(style) {
+  const slide = createBlankSlide();
+  if (style.layout === "text-first") slide.layout = "text-first";
+  ["font", "frame", "frameColor", "borderColor", "hideBorder", "imageFit"].forEach((key) => { if (style[key] !== undefined) slide[key] = style[key]; });
+  return slide;
+}
+
+// Puts a set photo on a slide as photo 1, uncropped
+function putSetPhoto(slide, photo, setPath, { imageUrl, aiFlags }) {
+  Object.assign(slide, { imageUrl, imageName: photo.name, aiFlags, photoZoom: 1, photoSource: { fileId: photo.id, set: setPath } });
+  if (slide.focal === "custom") setPhotoPosition(slide, { x: 50, y: 50 });
+}
+
+
+// Takes the slides showing these photos out of the carousel. The last slide is never removed, only emptied.
+function takeOutPhotos(ids) {
+  const out = new Set(ids);
+  const open = slides[activeIndex];
+  const keep = slides.filter((slide) => !out.has(slideFileId(slide)));
+  const removed = slides.length - keep.length;
+  if (!removed) return 0;
+  slides.length = 0;
+  slides.push(...(keep.length ? keep : [createBlankSlide()]));
+  activeIndex = Math.max(0, slides.indexOf(open));
+  selectedSlides.clear();
+  selectionAnchor = null;
+  forgetShuffle();
+  updateInterface();
+  setMessage(`Took ${removed} slide${removed === 1 ? "" : "s"} out of the carousel.`);
+  return removed;
+}
+
+async function openSets() {
+  if (!(await saveToNextcloud())) return;
+  setMessage("Reading the carousel's sets…");
+  const view = { data: await readSetsFile(), listings: new Map(), links: [], browsing: null, notice: "" };
+  await refreshSets(view);
+  setMessage("");
+  const body = el("div", "nc-sets-wrap");
+  view.container = body;
+  renderSets(view);
+  await askDialog({ title: `Sets for “${projectName(nextcloud.file)}”`, body: [body], actions: [{ label: "Done", value: "done", primary: true }], wide: true });
+  showBucket(view);
+}
+
+// Reads every set folder and the picks links again
+async function refreshSets(view) {
+  const listings = await Promise.all(view.data.sets.map((set) => listFolder(set.path).catch(() => null)));
+  view.listings = new Map(view.data.sets.map((set, i) => [set.path, listings[i]]));
+  view.links = (await setsApi("GET", { path: setsFilePath() })).links;
+}
+
+// Who picked each photo: file id → names
+function picksByPhoto(view) {
+  const byPhoto = new Map();
+  view.links.forEach((link) => link.picks.forEach((id) => {
+    if (!byPhoto.has(id)) byPhoto.set(id, []);
+    byPhoto.get(id).push(link.label || "Someone");
+  }));
+  return byPhoto;
+}
+
+function renderSets(view) {
+  const container = view.container;
+  // Runs a change, then redraws; a failure shows at the top of the dialog
+  const run = (button, action) => async () => {
+    if (button) button.disabled = true;
+    try {
+      view.notice = (await action()) || "";
+    } catch (err) {
+      console.error(err);
+      view.notice = "Error: " + err.message;
+      setMessage("");
+    }
+    renderSets(view);
+  };
+  const smallButton = (text, kind = "outline") => {
+    const button = el("button", "action-button " + (kind === "primary" ? "bg-[#1e8885] text-white hover:bg-[#176e6b]" : kind === "danger" ? "border border-[#b65045] text-[#9d382f] bg-transparent hover:bg-[#f8dfd8]" : "border border-[#0c3150]/30 text-[#0c3150] bg-white hover:bg-[#f7f0df]"), text);
+    button.type = "button";
+    return button;
+  };
+  const picks = picksByPhoto(view);
+  const parts = [];
+  if (view.notice) parts.push(el("p", view.notice.startsWith("Error") ? "nc-notice is-error" : "nc-notice", view.notice));
+
+  // PICKS LINKS
+  const linksSection = el("section", "nc-share-section");
+  linksSection.append(el("h3", "", "Picks links"), paragraph("Send a model their own link. They see every set below and tap a heart on their favourites, without signing in. They can't download the photos."));
+  const linkList = el("ul", "nc-links");
+  if (!view.links.length) linkList.append(el("li", "nc-links-empty", "No picks links yet"));
+  view.links.forEach((link) => {
+    const row = el("li", "nc-link");
+    const info = el("div", "nc-link-info");
+    const label = el("span", "nc-link-label", link.label || "Picks link");
+    label.append(el("span", "nc-badge nc-badge-picks", `♥ ${link.picks.length} pick${link.picks.length === 1 ? "" : "s"}`));
+    info.append(label);
+    const meta = ["Created " + formatDate(new Date(link.created * 1000))];
+    if (link.expires) meta.push("Expires " + formatDate(new Date(link.expires + "T00:00")));
+    if (link.password) meta.push("Has a password, so the picks page won't open it");
+    info.append(el("small", "", meta.join(" · ")));
+    const buttons = el("div", "nc-link-buttons");
+    const open = el("a", "action-button border border-[#0c3150]/30 text-[#0c3150] bg-white hover:bg-[#f7f0df]", "Open");
+    open.href = link.url;
+    open.target = "_blank";
+    open.rel = "noopener";
+    const remove = smallButton("Remove", "danger");
+    remove.addEventListener("click", () => {
+      const confirm = el("div", "nc-link-buttons");
+      const yes = el("button", "action-button bg-[#9d382f] text-white hover:bg-[#b65045]", "Remove link");
+      yes.type = "button";
+      const no = smallButton("Keep");
+      no.addEventListener("click", () => confirm.replaceWith(buttons));
+      yes.addEventListener("click", run(yes, async () => {
+        await ocs("DELETE", {}, "/" + encodeURIComponent(link.id));
+        await refreshSets(view);
+        return `Removed ${link.label ? link.label + "'s" : "the"} picks link. It no longer works, and its picks are gone.`;
+      }));
+      confirm.append(el("small", "nc-confirm-text", "Their picks go too."), no, yes);
+      buttons.replaceWith(confirm);
+    });
+    buttons.append(copyButton(link.url), open, remove);
+    row.append(info, buttons);
+    linkList.append(row);
+  });
+  const form = el("div", "nc-link-row nc-picks-form");
+  const nameInput = el("input", "field-control");
+  nameInput.placeholder = "Model's name, e.g. Jane";
+  nameInput.maxLength = 120;
+  nameInput.setAttribute("aria-label", "Name of the model the link is for");
+  const make = smallButton("Make picks link", "primary");
+  make.addEventListener("click", () => {
+    const name = nameInput.value.trim();
+    if (!name) { nameInput.focus(); view.notice = ""; return; }
+    run(make, async () => {
+      if (!view.data.sets.length) await writeSetsFile(view.data);
+      const link = await setsApi("POST", { path: setsFilePath(), label: name });
+      await refreshSets(view);
+      try { await navigator.clipboard.writeText(link.url); } catch { /* the Copy button is there */ }
+      return `Made a picks link for ${name}${view.data.sets.length ? "" : ". Add a set so they have photos to see"}. It's copied, ready to send.`;
+    })();
+  });
+  nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); make.click(); } });
+  form.append(nameInput, make);
+  linksSection.append(linkList, form);
+
+  // THE SETS
+  const setsSection = el("section", "nc-share-section");
+  setsSection.append(el("h3", "", "Sets"));
+  if (!view.data.sets.length) setsSection.append(paragraph("No sets yet. Add the folders of a shoot, one per set. Their photos go in the Photo bucket under the preview, ready to drop into slides."));
+  const list = el("ul", "nc-library nc-sets");
+  view.data.sets.forEach((set) => {
+    const listing = view.listings.get(set.path);
+    const item = el("li", "nc-carousel nc-set");
+    const head = el("div", "nc-carousel-head");
+    const title = el("div", "nc-carousel-title");
+    title.append(el("strong", "", set.path.split("/").filter(Boolean).pop() || set.path), el("small", "", set.path));
+    head.append(title);
+    item.append(head);
+
+    if (!listing) {
+      item.append(el("p", "nc-notice is-error", "This folder isn't there any more. It may have been moved, renamed or deleted."));
+    }
+    const photos = listing ? listing.photos : [];
+    const inCarousel = photos.filter((photo) => slidesWithPhoto(photo.id).length);
+    const picked = photos.filter((photo) => picks.has(photo.id));
+    title.append(el("small", "", [
+      `${photos.length} photo${photos.length === 1 ? "" : "s"}`,
+      `${inCarousel.length} in the carousel`,
+      picked.length ? `${picked.length} picked` : ""
+    ].filter(Boolean).join(" · ")));
+
+    // Sets are whole folders: their photos are picked from the Photo bucket, under the preview
+    const unlink = smallButton("Unlink", "danger");
+    unlink.title = "Stop using this folder. Its photos already in the carousel stay.";
+    unlink.addEventListener("click", run(unlink, async () => {
+      view.data.sets = view.data.sets.filter((s) => s.path !== set.path);
+      await writeSetsFile(view.data);
+      view.listings.delete(set.path);
+      return `Unlinked ${set.path}. Its photos already in the carousel stay.`;
+    }));
+    head.append(unlink);
+    list.append(item);
+  });
+  if (view.data.sets.length) setsSection.append(list);
+
+  const toolbar = el("div", "nc-link-buttons nc-sets-toolbar");
+  const add = smallButton("+ Add set folders");
+  add.addEventListener("click", run(add, async () => {
+    // Starts next to the last set added, as a shoot's sets are usually side by side
+    const last = view.data.sets[view.data.sets.length - 1];
+    let start = last ? last.path.split("/").slice(0, -1).join("/") || "/" : "/";
+    let listing = await listFolder(start);
+    if (!listing) { start = "/"; listing = await listFolder("/"); }
+    if (!listing) throw new Error("Couldn't read your files.");
+    view.browsing = { path: start, listing };
+  }));
+  const reload = smallButton("Check for new photos");
+  reload.addEventListener("click", run(reload, async () => {
+    await refreshSets(view);
+    return "Up to date with Files.";
+  }));
+  toolbar.append(add);
+  if (view.data.sets.length) toolbar.append(reload);
+  setsSection.append(toolbar);
+  if (view.browsing) setsSection.append(renderFolderBrowser(view, run, smallButton));
+
+  parts.push(setsSection, linksSection);
+  container.replaceChildren(...parts);
+}
+
+// Browses the user's folders to add sets: one folder, or all the sub-folders of a shoot folder at once
+function renderFolderBrowser(view, run, smallButton) {
+  const { path, listing } = view.browsing;
+  const box = el("div", "nc-browser");
+  const crumbs = el("div", "nc-browser-crumbs");
+  const steps = path.split("/").filter(Boolean);
+  [["Files", "/"], ...steps.map((name, i) => [name, "/" + steps.slice(0, i + 1).join("/")])].forEach(([name, target], i, all) => {
+    if (i) crumbs.append(document.createTextNode(" / "));
+    if (i === all.length - 1) { crumbs.append(el("strong", "", name)); return; }
+    const crumb = el("button", "nc-browser-crumb", name);
+    crumb.type = "button";
+    crumb.addEventListener("click", run(crumb, async () => { view.browsing = { path: target, listing: await listFolder(target), ticked: view.browsing.ticked }; }));
+    crumbs.append(crumb);
+  });
+  box.append(crumbs, el("p", "nc-browser-hint", "Tick each set folder you want, then press Add ticked folders. Click a folder's name to look inside it."));
+
+  const linked = new Set(view.data.sets.map((set) => set.path));
+  const folders = el("ul", "nc-browser-folders");
+  if (!listing.folders.length) folders.append(el("li", "nc-links-empty", "No folders in here"));
+  // Tick boxes pick several folders to add at once; clicking a name goes into the folder
+  const ticked = view.browsing.ticked || (view.browsing.ticked = new Set());
+  listing.folders.forEach((folder) => {
+    const row = el("li");
+    const tick = el("input");
+    tick.type = "checkbox";
+    tick.checked = ticked.has(folder.path);
+    tick.disabled = linked.has(folder.path);
+    tick.setAttribute("aria-label", "Add " + folder.name + " as a set");
+    tick.addEventListener("change", () => {
+      if (tick.checked) ticked.add(folder.path); else ticked.delete(folder.path);
+      updateTicked();
+    });
+    row.append(tick);
+    const open = el("button", "nc-browser-folder", "📁 " + folder.name);
+    open.type = "button";
+    open.addEventListener("click", run(open, async () => { view.browsing = { path: folder.path, listing: await listFolder(folder.path), ticked: view.browsing.ticked }; }));
+    row.append(open);
+    if (linked.has(folder.path)) row.append(el("span", "nc-badge", "Linked"));
+    folders.append(row);
+  });
+  box.append(folders);
+
+  const addSets = async (paths) => {
+    const fresh = paths.filter((p) => !linked.has(p));
+    if (!fresh.length) return "Those folders are already linked.";
+    view.data.sets.push(...fresh.map((p) => ({ path: p })));
+    await writeSetsFile(view.data);
+    view.browsing = null;
+    await refreshSets(view);
+    return `Linked ${fresh.length} set${fresh.length === 1 ? "" : "s"}. Their photos are in the Photo bucket under the preview.`;
+  };
+  const buttons = el("div", "nc-link-buttons");
+  const others = [];
+  if (path !== "/" && listing.photos.length) {
+    const useThis = smallButton(`Add this folder (${listing.photos.length} photo${listing.photos.length === 1 ? "" : "s"})`, "primary");
+    useThis.disabled = linked.has(path);
+    useThis.addEventListener("click", run(useThis, () => addSets([path])));
+    buttons.append(useThis);
+    others.push(useThis);
+  }
+  const useTicked = smallButton("", "primary");
+  useTicked.addEventListener("click", run(useTicked, () => addSets([...ticked])));
+  // With folders ticked, the ticked ones are the only thing to add, so the other buttons step aside
+  function updateTicked() {
+    useTicked.textContent = `Add ${ticked.size} ticked folder${ticked.size === 1 ? "" : "s"} as sets`;
+    useTicked.style.display = ticked.size ? "" : "none";
+    others.forEach((button) => { button.style.display = ticked.size ? "none" : ""; });
+  }
+  buttons.prepend(useTicked);
+  if (listing.folders.length) {
+    const useSubs = smallButton(`Add all ${listing.folders.length} sub-folder${listing.folders.length === 1 ? "" : "s"} as sets`, "primary");
+    useSubs.addEventListener("click", run(useSubs, () => addSets(listing.folders.map((f) => f.path))));
+    buttons.append(useSubs);
+    others.push(useSubs);
+  }
+  const cancel = smallButton("Cancel");
+  cancel.addEventListener("click", () => { view.browsing = null; view.notice = ""; renderSets(view); });
+  buttons.append(cancel);
+  updateTicked();
+  box.append(buttons);
+  return box;
+}
+
+// PHOTO BUCKET: every photo from the carousel's shoot sets, under the preview. Click a photo to look at it on the
+// preview, then Put on this slide / Add as new slide (or Take out, for a ticked photo already in). Its ＋ adds it as
+// a new slide straight away; dragging one onto the preview swaps the open slide's photo. Picks show as hearts.
+// var, not const: renderRail() calls markBucket() and may run before this line
+var bucket = { sets: [], picks: new Map(), set: "all", filter: "all", busy: false };
+var bucketElement = document.getElementById("photo-bucket");
+
+// Reads the sets and picks again and redraws the bucket. Hidden until the carousel is saved.
+async function loadBucket() {
+  if (guest) return loadGuestBucket();
+  if (!nextcloud || !nextcloud.file) {
+    bucketElement.hidden = true;
+    return;
+  }
+  try {
+    const view = { data: await readSetsFile(), listings: new Map(), links: [] };
+    await refreshSets(view);
+    showBucket(view);
+  } catch (err) {
+    console.error(err);
+    bucketElement.hidden = false;
+    document.getElementById("bucket-grid").replaceChildren(el("p", "bucket-empty is-error", "Couldn't read the sets: " + err.message));
+  }
+}
+
+// An edit link's guest gets the sets, photos and picks in one go from the link
+async function loadGuestBucket() {
+  try {
+    const response = await fetch(host.setsUrl, { credentials: "same-origin", cache: "no-store" });
+    if (!response.ok) throw new Error(`Nextcloud said no (${response.status}).`);
+    const data = await response.json();
+    bucket.sets = (data.sets || []).map((set) => ({ path: set.path, name: set.name, photos: set.photos || [] }));
+    bucket.picks = new Map(Object.entries(data.picks || {}).map(([id, names]) => [Number(id), names]));
+    if (bucket.set !== "all" && !bucket.sets.some((set) => set.path === bucket.set)) bucket.set = "all";
+    renderBucket();
+  } catch (err) {
+    console.error(err);
+    bucketElement.hidden = false;
+    document.getElementById("bucket-grid").replaceChildren(el("p", "bucket-empty is-error", "Couldn't read the photo sets: " + err.message));
+  }
+}
+
+// Shows what the Sets dialog (or loadBucket) read
+function showBucket(view) {
+  bucket.sets = view.data.sets.map((set) => ({ path: set.path, name: set.path.split("/").filter(Boolean).pop() || set.path, photos: view.listings.get(set.path)?.photos || [] }));
+  bucket.picks = picksByPhoto(view);
+  if (bucket.set !== "all" && !bucket.sets.some((set) => set.path === bucket.set)) bucket.set = "all";
+  renderBucket();
+}
+
+function renderBucket() {
+  bucketElement.hidden = false;
+  const chips = document.getElementById("bucket-sets");
+  const chip = (label, value) => {
+    const button = el("button", "bucket-chip" + (bucket.set === value ? " is-on" : ""), label);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(bucket.set === value));
+    button.addEventListener("click", () => { bucket.set = value; renderBucket(); });
+    return button;
+  };
+  chips.replaceChildren(...(bucket.sets.length > 1 ? [chip("All sets", "all")] : []), ...bucket.sets.map((set) => chip(`${set.name} (${set.photos.length})`, set.path)));
+  document.querySelectorAll("#bucket-filter button").forEach((button) => {
+    const on = button.dataset.filter === bucket.filter;
+    button.classList.toggle("is-on", on);
+    button.setAttribute("aria-pressed", String(on));
+  });
+
+  const grid = document.getElementById("bucket-grid");
+  if (!bucket.sets.length) {
+    if (guest) {
+      grid.replaceChildren(el("p", "bucket-empty", "There are no shoot photos linked to this carousel yet."));
+      return;
+    }
+    const empty = el("p", "bucket-empty", "No photos yet. Link your shoot's set folders and their photos appear here, ready to drop into slides. ");
+    const link = el("button", "bucket-link", "Add set folders");
+    link.type = "button";
+    link.addEventListener("click", nextcloudAction(openSets));
+    empty.append(link);
+    grid.replaceChildren(empty);
+    return;
+  }
+  const shown = bucket.sets
+    .filter((set) => bucket.set === "all" || set.path === bucket.set)
+    .flatMap((set) => set.photos.map((photo) => ({ set, photo })))
+    .filter(({ photo }) => bucket.filter === "all" || (bucket.filter === "picked" ? bucket.picks.has(photo.id) : !slidesWithPhoto(photo.id).length));
+  if (!shown.length) {
+    grid.replaceChildren(el("p", "bucket-empty", bucket.filter === "picked" ? "Nothing picked here yet. Send a model a picks link from Sets." : bucket.filter === "unused" ? "Every photo here is in the carousel." : "This set has no photos."));
+    return;
+  }
+  grid.replaceChildren(...shown.map(({ set, photo }) => {
+    const who = bucket.picks.get(photo.id) || [];
+    const tile = el("button", "bucket-photo");
+    tile.type = "button";
+    tile.dataset.id = photo.id;
+    tile.dataset.set = set.path;
+    tile.draggable = true;
+    const img = el("img");
+    img.src = previewUrl(photo.id, 256);
+    img.alt = photo.name;
+    img.loading = "lazy";
+    img.draggable = false;
+    const plus = el("span", "bucket-plus", "＋");
+    plus.title = "Add as a new slide after the open one";
+    plus.addEventListener("click", (e) => { e.stopPropagation(); if (bucketPreview) endBucketPreview(); bucketAdd(set, photo, true); });
+    tile.append(img, el("span", "bucket-tick", "✓"), plus);
+    if (who.length) tile.append(el("span", "bucket-heart", `♥ ${who.length}`));
+    tile.title = `${set.name} · ${photo.name}${who.length ? "\nPicked by " + who.join(", ") : ""}`;
+    tile.addEventListener("click", () => bucketClick(set, photo));
+    tile.addEventListener("dragstart", (e) => {
+      e.dataTransfer.setData("application/x-set-photo", JSON.stringify({ set: set.path, photo }));
+      e.dataTransfer.effectAllowed = "copy";
+      document.body.classList.add("bucket-dragging");
+    });
+    tile.addEventListener("dragend", () => document.body.classList.remove("bucket-dragging"));
+    return tile;
+  }));
+  markBucket();
+}
+
+function bucketTilePhoto(tile) {
+  const set = bucket.sets.find((s) => s.path === tile.dataset.set);
+  const photo = set && set.photos.find((p) => p.id === Number(tile.dataset.id));
+  return photo ? { set, photo } : null;
+}
+
+// Ticks the photos that are in the carousel. Runs whenever the slides change (from renderRail).
+function markBucket() {
+  if (!bucketElement || bucketElement.hidden) return;
+  bucketElement.querySelectorAll(".bucket-photo").forEach((tile) => {
+    const used = slidesWithPhoto(Number(tile.dataset.id)).length > 0;
+    tile.classList.toggle("is-in", used);
+    tile.setAttribute("aria-label", `${tile.querySelector("img").alt}${used ? ", in the carousel" : ""}: click to see it on the preview`);
+  });
+  const used = bucket.sets.reduce((n, set) => n + set.photos.filter((photo) => slidesWithPhoto(photo.id).length).length, 0);
+  const total = bucket.sets.reduce((n, set) => n + set.photos.length, 0);
+  document.getElementById("bucket-count").textContent = total ? `${used} of ${total} in the carousel` : "";
+  const takeAll = document.getElementById("bucket-take-all");
+  takeAll.hidden = used === 0;
+  takeAll.textContent = `Take all out (${used})`;
+}
+
+// Runs one bucket action at a time, showing failures under the editor
+async function bucketBusy(action) {
+  if (bucket.busy) return;
+  bucket.busy = true;
+  bucketElement.classList.add("is-busy");
+  try {
+    await action();
+  } catch (err) {
+    console.error(err);
+    setMessage("Error: " + err.message);
+  } finally {
+    bucket.busy = false;
+    bucketElement.classList.remove("is-busy");
+  }
+}
+
+// Clicking a photo shows it on the preview, over the open slide, without changing anything. The bar under the
+// preview then puts it on the slide, adds it as a new slide, or (for a photo already in) takes it out.
+var bucketPreview = null; // { set, photo, url, slide }
+function bucketClick(set, photo) {
+  if (bucketPreview && bucketPreview.photo.id === photo.id) return endBucketPreview();
+  showBucketPreview(set, photo);
+}
+
+function showBucketPreview(set, photo) {
+  bucketPreview = { set, photo, url: previewUrl(photo.id, 1600), slide: slides[activeIndex] };
+  paintCard(slides[activeIndex]);
+  const used = slidesWithPhoto(photo.id).length > 0;
+  document.getElementById("bucket-preview-name").textContent = `${photo.name}${used ? " · in the carousel" : ""}`;
+  document.getElementById("bucket-preview-put").hidden = used || slides[activeIndex].layout === "text-only";
+  document.getElementById("bucket-preview-add").hidden = used;
+  document.getElementById("bucket-preview-out").hidden = !used;
+  document.getElementById("bucket-preview-bar").hidden = false;
+  bucketElement.querySelectorAll(".bucket-photo").forEach((tile) => tile.classList.toggle("is-previewing", Number(tile.dataset.id) === photo.id));
+}
+
+function endBucketPreview(repaint = true) {
+  bucketPreview = null;
+  document.getElementById("bucket-preview-bar").hidden = true;
+  bucketElement.querySelectorAll(".bucket-photo.is-previewing").forEach((tile) => tile.classList.remove("is-previewing"));
+  if (repaint) paintCard(slides[activeIndex]);
+}
+
+// Puts a photo on the open slide, or (asNew, or when the open slide is text only) on a new slide after it
+function bucketAdd(set, photo, asNew) {
+  bucketBusy(async () => {
+    setMessage(`Adding ${photo.name}…`);
+    const fetched = await fetchSetPhoto(photo);
+    const open = slides[activeIndex];
+    if (!asNew && open.layout !== "text-only") {
+      putSetPhoto(open, photo, set.path, fetched);
+    } else {
+      const slide = newSlideLike(open);
+      putSetPhoto(slide, photo, set.path, fetched);
+      slides.splice(activeIndex + 1, 0, slide);
+      activeIndex++;
+    }
+    updateInterface();
+    setMessage(`Slide ${activeIndex + 1} now shows ${photo.name}.` + (fetched.aiFlags.length ? ` Warning: its metadata says generative AI was used (${fetched.aiFlags.join(", ")}).` : ""));
+  });
+}
+
+// Dropping a bucket photo on the preview swaps the open slide's photo
+if (nextcloud || guest) {
+  const card = document.getElementById("carousel-card");
+  card.addEventListener("dragover", (e) => {
+    if (!e.dataTransfer.types.includes("application/x-set-photo")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    card.classList.add("bucket-drop");
+  });
+  card.addEventListener("dragleave", () => card.classList.remove("bucket-drop"));
+  card.addEventListener("drop", (e) => {
+    card.classList.remove("bucket-drop");
+    const data = e.dataTransfer.getData("application/x-set-photo");
+    if (!data) return;
+    e.preventDefault();
+    const { set, photo } = JSON.parse(data);
+    const slide = slides[activeIndex];
+    if (slide.layout === "text-only") return setMessage("This slide is text only. Pick Photo above the wallpapers first, or click the photo in the bucket to add it as a new slide.");
+    bucketBusy(async () => {
+      setMessage(`Swapping in ${photo.name}…`);
+      const fetched = await fetchSetPhoto(photo);
+      putSetPhoto(slide, photo, set, fetched);
+      updateInterface();
+      setMessage(`Slide ${slides.indexOf(slide) + 1} now shows ${photo.name}.`);
+    });
+  });
+  document.querySelectorAll("#bucket-filter button").forEach((button) => button.addEventListener("click", () => { bucket.filter = button.dataset.filter; renderBucket(); }));
+  if (guest) document.getElementById("bucket-manage").remove();
+  else document.getElementById("bucket-manage").addEventListener("click", nextcloudAction(openSets));
+  const fromPreview = (action) => () => {
+    if (!bucketPreview) return;
+    const { set, photo } = bucketPreview;
+    endBucketPreview();
+    action(set, photo);
+  };
+  document.getElementById("bucket-preview-put").addEventListener("click", fromPreview((set, photo) => bucketAdd(set, photo, false)));
+  document.getElementById("bucket-preview-add").addEventListener("click", fromPreview((set, photo) => bucketAdd(set, photo, true)));
+  document.getElementById("bucket-preview-out").addEventListener("click", fromPreview((set, photo) => {
+    takeOutPhotos([photo.id]);
+    setMessage(`Took ${photo.name} out of the carousel.`);
+  }));
+  document.getElementById("bucket-preview-cancel").addEventListener("click", () => endBucketPreview());
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && bucketPreview && !document.querySelector("dialog[open]")) endBucketPreview(); });
+  // KEYS in the bucket: arrows move between photos and show each on the preview; Enter (or +) adds it as a new slide
+  // after the open one; Shift+Enter puts it on the open slide; Delete or Backspace takes a ticked photo out; [ and ]
+  // change the open slide; Space shows or hides it on the preview.
+  document.getElementById("bucket-grid").addEventListener("keydown", (e) => {
+    const tile = e.target.closest(".bucket-photo");
+    if (!tile || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tiles = [...bucketElement.querySelectorAll(".bucket-photo")];
+    const at = tiles.indexOf(tile);
+    const found = bucketTilePhoto(tile);
+    if (!found) return;
+    const { set, photo } = found;
+    const used = slidesWithPhoto(photo.id).length > 0;
+    const columns = Math.max(1, Math.round(tile.parentElement.clientWidth / tile.offsetWidth));
+    const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns, Home: -at, End: tiles.length - 1 - at }[e.key];
+    if (move !== undefined) {
+      e.preventDefault();
+      const next = tiles[Math.min(tiles.length - 1, Math.max(0, at + move))];
+      // Scrolls only the bucket's own grid, never the page, so the preview stays where it is
+      next.focus({ preventScroll: true });
+      const grid = next.parentElement;
+      const box = grid.getBoundingClientRect();
+      const rect = next.getBoundingClientRect();
+      if (rect.top < box.top) grid.scrollTop -= box.top - rect.top;
+      else if (rect.bottom > box.bottom) grid.scrollTop += rect.bottom - box.bottom;
+      const target = bucketTilePhoto(next);
+      if (target) showBucketPreview(target.set, target.photo);
+    } else if (e.key === "Enter" || e.key === "+" || e.key === "=") {
+      // Enter (or +) adds it as a new slide after the open one; Shift+Enter puts it on the open slide instead
+      e.preventDefault();
+      if (used) return setMessage(`${photo.name} is already in the carousel. Delete takes it out.`);
+      endBucketPreview();
+      bucketAdd(set, photo, !(e.key === "Enter" && e.shiftKey));
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      if (!used) return;
+      endBucketPreview();
+      takeOutPhotos([photo.id]);
+      setMessage(`Took ${photo.name} out of the carousel.`);
+      showBucketPreview(set, photo);
+    } else if (e.key === " ") {
+      e.preventDefault();
+      bucketClick(set, photo);
+    } else if (e.key === "[" || e.key === "]") {
+      e.preventDefault();
+      const index = activeIndex + (e.key === "]" ? 1 : -1);
+      if (index < 0 || index >= slides.length) return;
+      const keep = bucketPreview;
+      activeIndex = index;
+      updateInterface();
+      if (keep) showBucketPreview(keep.set, keep.photo);
+      tile.focus({ preventScroll: true });
+    }
+  });
+  document.getElementById("bucket-take-all").addEventListener("click", () => {
+    const ids = bucket.sets.flatMap((set) => set.photos.map((photo) => photo.id));
+    const removed = takeOutPhotos(ids);
+    if (removed) setMessage(`Took ${removed} photo slide${removed === 1 ? "" : "s"} out of the carousel. Text-only slides and your own uploads stay.`);
+  });
+  document.getElementById("bucket-refresh").addEventListener("click", nextcloudAction(async () => { await loadBucket(); setMessage("The bucket is up to date with Files."); }));
+}
+
 // EDIT LINKS: a guest opens the shared carousel in the editor, and Save writes it back through the link
 async function loadGuestProject() {
   setMessage("Opening the carousel…");
@@ -3322,19 +4092,18 @@ if (nextcloud) {
   document.getElementById("nextcloud-open").addEventListener("click", nextcloudAction(openLibrary));
   document.getElementById("nextcloud-save").addEventListener("click", nextcloudAction(() => saveSerially(() => saveToNextcloud())));
   document.getElementById("nextcloud-share").addEventListener("click", nextcloudAction(getReviewLink));
+  document.getElementById("nextcloud-sets").addEventListener("click", nextcloudAction(openSets));
   saveOnCtrlS(() => saveSerially(() => saveToNextcloud()));
 }
 
 if (guest) {
   // Only what a guest can do: save back through the link, review, and download
-  ["nextcloud-open", "nextcloud-share", "export-to-nextcloud"].forEach((id) => document.getElementById(id).remove());
+  // No Export slides menu either: a guest edits, the owner exports
+  ["nextcloud-open", "nextcloud-share", "nextcloud-sets", "export-to-nextcloud", "export-menu"].forEach((id) => document.getElementById(id).remove());
   document.getElementById("help-guest").hidden = false;
   // Importing a file would replace the shared carousel wholesale, so guests don't get it
   document.getElementById("import-project-button").remove();
-  moveFileActionsToExportMenu([
-    ["download-carousel", "Download slides", "PNGs to this computer"],
-    ["export-project", "Download project file", "The carousel, photos included, as one file"]
-  ]);
+  document.getElementById("file-actions").remove();
   const file = document.getElementById("nextcloud-file");
   file.textContent = guest.name ? `${guest.title} · editing as ${guest.name}` : guest.title;
   file.title = "You're editing a carousel shared with you. Save sends your changes back to whoever shared it.";
@@ -3351,7 +4120,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
   const params = new URLSearchParams(location.search);
   if (nextcloud) markSaved();
-  if (guest) nextcloudAction(loadGuestProject)();
+  if (guest) nextcloudAction(async () => { await loadGuestProject(); await loadBucket(); })();
   else if (host.host === "nextcloud-review") {
     // A Nextcloud review link: the page comes with the address of the shared project
     openReview({ fromEditor: false });

@@ -25,13 +25,15 @@ class EditorPage {
 
 	/**
 	 * @param array<string, string> $data Becomes data-<key>="<value>" on <html>
+	 * @param string $page The page, in the app folder: the editor, or picks/picks.html for a picks link
 	 */
-	public function render(array $data): DataDisplayResponse {
-		$editorDir = $this->appManager->getAppPath(Application::APP_ID) . '/editor';
-		$path = $editorDir . '/carousel.html';
+	public function render(array $data, string $page = 'editor/carousel.html'): DataDisplayResponse {
+		$pageFolder = dirname($page);
+		$editorDir = $this->appManager->getAppPath(Application::APP_ID) . '/' . $pageFolder;
+		$path = $editorDir . '/' . basename($page);
 		$html = file_get_contents($path);
 		if ($html === false) {
-			throw new \RuntimeException('The editor page is missing from the app: ' . $path);
+			throw new \RuntimeException('The page is missing from the app: ' . $path);
 		}
 
 		$attributes = '';
@@ -39,7 +41,7 @@ class EditorPage {
 			$attributes .= ' data-' . $key . '="' . htmlspecialchars($value, ENT_QUOTES | ENT_HTML5) . '"';
 		}
 		// The page's scripts, styles and fonts are static files in the app folder, which has its own web path
-		$base = $this->appManager->getAppWebPath(Application::APP_ID) . '/editor/';
+		$base = $this->appManager->getAppWebPath(Application::APP_ID) . '/' . $pageFolder . '/';
 		$version = 'v' . $this->appManager->getAppVersion(Application::APP_ID);
 
 		$html = $this->replaceOnce('<html lang="en">', '<html lang="en"' . $attributes . '>', $html);
@@ -59,8 +61,10 @@ class EditorPage {
 		if ($nonce !== '') {
 			$html = str_replace('<script ', '<script nonce="' . htmlspecialchars($nonce, ENT_QUOTES | ENT_HTML5) . '" ', $html);
 		}
-		$html = $this->replaceOnce('__APP_VERSION__', htmlspecialchars($version, ENT_QUOTES | ENT_HTML5), $html);
-		$html = $this->replaceOnce('__APP_BUILD__', 'Nextcloud app', $html);
+		if ($page === 'editor/carousel.html') {
+			$html = $this->replaceOnce('__APP_VERSION__', htmlspecialchars($version, ENT_QUOTES | ENT_HTML5), $html);
+			$html = $this->replaceOnce('__APP_BUILD__', 'Nextcloud app', $html);
+		}
 
 		$response = new DataDisplayResponse($html, 200, ['Content-Type' => 'text/html; charset=utf-8']);
 		// Nextcloud's default policy fits: scripts, styles and fonts from this site, images also from data: and blob:

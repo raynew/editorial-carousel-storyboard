@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Pick your favourites</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%23c89834%22><path d=%22M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 5.3 3.1 1.7-1.9 3.2-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z%22/></svg>" />
+<!-- The editor's fonts, from the app's editor folder -->
+<link href="../editor/fonts/fonts.css" rel="stylesheet">
+<link href="picks.css" rel="stylesheet">
+</head>
+<body>
+<header class="picks-header">
+  <div class="picks-header-inner">
+    <div>
+      <p class="picks-eyebrow">Pick your favourites</p>
+      <h1 id="picks-title">Photos</h1>
+      <p id="picks-intro" class="picks-intro">Tap the heart on the photos you like. Your picks save as you go.</p>
+    </div>
+    <div class="picks-filter" role="group" aria-label="Show">
+      <button type="button" id="show-all" class="is-on" aria-pressed="true">All photos</button>
+      <button type="button" id="show-picks" aria-pressed="false">My picks <span id="pick-count">0</span></button>
+    </div>
+  </div>
+</header>
+
+<main id="picks-main" class="picks-main">
+  <p id="picks-status" class="picks-status" aria-live="polite">Loading the photos…</p>
+</main>
+
+<div id="viewer" class="viewer" hidden role="dialog" aria-modal="true" aria-label="Photo">
+  <div id="viewer-photo" class="viewer-photo"></div>
+  <!-- Sits over the photo so a long press or right-click finds nothing to save -->
+  <div class="photo-shield"></div>
+  <button type="button" id="viewer-close" class="viewer-button viewer-close" aria-label="Close">✕</button>
+  <button type="button" id="viewer-prev" class="viewer-button viewer-prev" aria-label="Previous photo">‹</button>
+  <button type="button" id="viewer-next" class="viewer-button viewer-next" aria-label="Next photo">›</button>
+  <div class="viewer-bar">
+    <span id="viewer-name" class="viewer-name"></span>
+    <button type="button" id="viewer-heart" class="heart heart-large" aria-pressed="false" aria-label="Pick this photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 5.3 3.1 1.7-1.9 3.2-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg></button>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<script src="picks.js"></script>
+</body>
+</html>
