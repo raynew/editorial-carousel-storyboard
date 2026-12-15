@@ -730,6 +730,11 @@ function fillEditor() {
 }
 
 function paintCard(slide, card = document.getElementById("carousel-card")) {
+  // A photo being looked at from the Photo bucket shows on the open slide's preview without changing the slide
+  const looking = typeof bucketPreview !== "undefined" && bucketPreview;
+  if (looking && card.id === "carousel-card" && slide === slides[activeIndex]) {
+    slide = { ...slide, imageUrl: looking.url, photoZoom: 1, photoPosition: { x: 50, y: 50 }, focal: "center", layout: slide.layout === "text-only" ? "photo-first" : slide.layout };
+  }
   const photo = card.querySelector(".photo-surface");
   const photo2 = card.querySelector(".photo-surface-2");
   const content = card.querySelector(".card-content");
@@ -1442,6 +1447,8 @@ function applyTextLayout() {
 }
 
 function updateInterface() {
+  // Moving to another slide (or adding or removing slides) ends a look at a bucket photo
+  if (typeof bucketPreview !== "undefined" && bucketPreview && (bucketPreview.slide !== slides[activeIndex])) endBucketPreview(false);
   scheduleAutosave();
   normalizeNumbers();
   fillEditor();
@@ -3678,9 +3685,9 @@ function renderFolderBrowser(view, run, smallButton) {
   return box;
 }
 
-// PHOTO BUCKET: every photo from the carousel's shoot sets, under the preview. Click a photo to put it on the open
-// slide; its ＋ adds it as a new slide after the open one; drag one onto the preview to swap the open slide's photo.
-// Photos in the carousel are ticked: clicking a ticked photo takes it out again. Picks show as hearts.
+// PHOTO BUCKET: every photo from the carousel's shoot sets, under the preview. Click a photo to look at it on the
+// preview, then Put on this slide / Add as new slide (or Take out, for a ticked photo already in). Its ＋ adds it as
+// a new slide straight away; dragging one onto the preview swaps the open slide's photo. Picks show as hearts.
 // var, not const: renderRail() calls markBucket() and may run before this line
 var bucket = { sets: [], picks: new Map(), set: "all", filter: "all", busy: false };
 var bucketElement = document.getElementById("photo-bucket");
@@ -3758,7 +3765,7 @@ function renderBucket() {
     img.draggable = false;
     const plus = el("span", "bucket-plus", "＋");
     plus.title = "Add as a new slide after the open one";
-    plus.addEventListener("click", (e) => { e.stopPropagation(); bucketAdd(set, photo, true); });
+    plus.addEventListener("click", (e) => { e.stopPropagation(); if (bucketPreview) endBucketPreview(); bucketAdd(set, photo, true); });
     tile.append(img, el("span", "bucket-tick", "✓"), plus);
     if (who.length) tile.append(el("span", "bucket-heart", `♥ ${who.length}`));
     tile.title = `${set.name} · ${photo.name}${who.length ? "\nPicked by " + who.join(", ") : ""}`;
@@ -3780,7 +3787,7 @@ function markBucket() {
   bucketElement.querySelectorAll(".bucket-photo").forEach((tile) => {
     const used = slidesWithPhoto(Number(tile.dataset.id)).length > 0;
     tile.classList.toggle("is-in", used);
-    tile.setAttribute("aria-label", `${tile.querySelector("img").alt}${used ? ", in the carousel: click to take it out" : ": click to put it on the open slide"}`);
+    tile.setAttribute("aria-label", `${tile.querySelector("img").alt}${used ? ", in the carousel" : ""}: click to see it on the preview`);
   });
   const used = bucket.sets.reduce((n, set) => n + set.photos.filter((photo) => slidesWithPhoto(photo.id).length).length, 0);
   const total = bucket.sets.reduce((n, set) => n + set.photos.length, 0);
@@ -3806,14 +3813,27 @@ async function bucketBusy(action) {
   }
 }
 
-// Clicking a ticked photo takes it out of the carousel; any other photo goes on the open slide
+// Clicking a photo shows it on the preview, over the open slide, without changing anything. The bar under the
+// preview then puts it on the slide, adds it as a new slide, or (for a photo already in) takes it out.
+var bucketPreview = null; // { set, photo, url, slide }
 function bucketClick(set, photo) {
-  if (slidesWithPhoto(photo.id).length) {
-    takeOutPhotos([photo.id]);
-    setMessage(`Took ${photo.name} out of the carousel.`);
-    return;
-  }
-  bucketAdd(set, photo, false);
+  if (bucketPreview && bucketPreview.photo.id === photo.id) return endBucketPreview();
+  bucketPreview = { set, photo, url: previewUrl(photo.id, 1600), slide: slides[activeIndex] };
+  paintCard(slides[activeIndex]);
+  const used = slidesWithPhoto(photo.id).length > 0;
+  document.getElementById("bucket-preview-name").textContent = `${photo.name}${used ? " · in the carousel" : ""}`;
+  document.getElementById("bucket-preview-put").hidden = used || slides[activeIndex].layout === "text-only";
+  document.getElementById("bucket-preview-add").hidden = used;
+  document.getElementById("bucket-preview-out").hidden = !used;
+  document.getElementById("bucket-preview-bar").hidden = false;
+  bucketElement.querySelectorAll(".bucket-photo").forEach((tile) => tile.classList.toggle("is-previewing", Number(tile.dataset.id) === photo.id));
+}
+
+function endBucketPreview(repaint = true) {
+  bucketPreview = null;
+  document.getElementById("bucket-preview-bar").hidden = true;
+  bucketElement.querySelectorAll(".bucket-photo.is-previewing").forEach((tile) => tile.classList.remove("is-previewing"));
+  if (repaint) paintCard(slides[activeIndex]);
 }
 
 // Puts a photo on the open slide, or (asNew, or when the open slide is text only) on a new slide after it
@@ -3863,6 +3883,20 @@ if (nextcloud) {
   });
   document.querySelectorAll("#bucket-filter button").forEach((button) => button.addEventListener("click", () => { bucket.filter = button.dataset.filter; renderBucket(); }));
   document.getElementById("bucket-manage").addEventListener("click", nextcloudAction(openSets));
+  const fromPreview = (action) => () => {
+    if (!bucketPreview) return;
+    const { set, photo } = bucketPreview;
+    endBucketPreview();
+    action(set, photo);
+  };
+  document.getElementById("bucket-preview-put").addEventListener("click", fromPreview((set, photo) => bucketAdd(set, photo, false)));
+  document.getElementById("bucket-preview-add").addEventListener("click", fromPreview((set, photo) => bucketAdd(set, photo, true)));
+  document.getElementById("bucket-preview-out").addEventListener("click", fromPreview((set, photo) => {
+    takeOutPhotos([photo.id]);
+    setMessage(`Took ${photo.name} out of the carousel.`);
+  }));
+  document.getElementById("bucket-preview-cancel").addEventListener("click", () => endBucketPreview());
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && bucketPreview && !document.querySelector("dialog[open]")) endBucketPreview(); });
   document.getElementById("bucket-take-all").addEventListener("click", () => {
     const ids = bucket.sets.flatMap((set) => set.photos.map((photo) => photo.id));
     const removed = takeOutPhotos(ids);

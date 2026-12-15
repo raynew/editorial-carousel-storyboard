@@ -776,3 +776,8 @@ body.bucket-dragging #carousel-card { outline: 3px dashed var(--gold); outline-o
 .bucket-plus:hover { background: var(--teal); }
 @media (hover: none) { .bucket-plus { opacity: 1; } }
 .bucket-photo.is-in .bucket-plus { display: none; }
+.bucket-preview-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; margin-top: 0.75rem; }
+.bucket-preview-bar[hidden], .bucket-preview-bar [hidden] { display: none; }
+.bucket-preview-bar .action-button { padding: 0.5rem 0.85rem; font-size: 0.75rem; }
+.bucket-preview-name { flex-basis: 100%; text-align: center; color: #d9e3de; font-size: 0.78rem; font-weight: 700; }
+.bucket-photo.is-previewing { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }

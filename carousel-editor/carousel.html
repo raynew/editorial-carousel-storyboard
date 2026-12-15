@@ -304,6 +304,14 @@
           </div>
           <div class="card-watermark" hidden></div>
         </article>
+        <!-- Nextcloud app: shown while a Photo bucket photo is on the preview, before it goes on a slide -->
+        <div id="bucket-preview-bar" class="bucket-preview-bar" hidden>
+          <span id="bucket-preview-name" class="bucket-preview-name"></span>
+          <button type="button" id="bucket-preview-put" class="action-button bg-[#fffaf0] text-[#0c3150] hover:bg-[#ead9aa]">Put on this slide</button>
+          <button type="button" id="bucket-preview-add" class="action-button btn-outline-light">＋ Add as new slide</button>
+          <button type="button" id="bucket-preview-out" class="action-button btn-outline-light">Take out of carousel</button>
+          <button type="button" id="bucket-preview-cancel" class="action-button btn-outline-light">Cancel</button>
+        </div>
       </div>
 
       <section class="mt-6">
@@ -355,7 +363,7 @@
           <button type="button" id="bucket-refresh" class="bucket-link" title="Read the set folders again, for photos added or removed in Files">Refresh</button>
           <button type="button" id="bucket-manage" class="action-button btn-outline" title="Link set folders, add or take out whole sets, and make picks links for models">Sets…</button>
         </div>
-        <p class="bucket-hint">Click a photo to put it on the open slide, or its ＋ to add it as a new slide. Click a ticked photo to take it out.</p>
+        <p class="bucket-hint">Click a photo to see it on the preview, then put it on the slide or add it as a new one. Its ＋ adds it as a new slide straight away.</p>
         <div class="bucket-bar">
           <div id="bucket-sets" class="bucket-sets"></div>
           <div id="bucket-filter" class="bucket-filter" role="group" aria-label="Show">
@@ -430,7 +438,7 @@
         </ul>
         <h3>Shoot sets and model picks</h3>
         <ul>
-          <li>The <strong>Photo bucket</strong> under the preview holds every photo from the carousel's sets. Click a photo to put it on the open slide, or its <strong>＋</strong> to add it as a new slide after the open one. You can also drag a photo onto the preview. Ticked photos are in the carousel: click one to take it out, or use <strong>Take all out</strong>. <strong>Not used</strong> and <strong>♥ Picked</strong> narrow it down.</li>
+          <li>The <strong>Photo bucket</strong> under the preview holds every photo from the carousel's sets. Click a photo to see it on the preview without changing anything, then press <strong>Put on this slide</strong> or <strong>＋ Add as new slide</strong> (or <strong>Cancel</strong>). A photo's own <strong>＋</strong> adds it as a new slide straight away, and dragging a photo onto the preview swaps the open slide's photo. Ticked photos are in the carousel: click one and press <strong>Take out of carousel</strong>, or use <strong>Take all out</strong>. <strong>Not used</strong> and <strong>♥ Picked</strong> narrow it down.</li>
           <li><strong>Sets</strong> links folders in your Nextcloud Files to the carousel, one per set of a shoot. <strong>+ Add set folders</strong> browses your files. Tick the folders you want and press <strong>Add ticked folders</strong>, or add every sub-folder of a shoot folder at once. Click a folder's name to look inside it.</li>
           <li>A set is a whole folder: its photos appear in the Photo bucket as they are in Files now, so photos you add to the folder later turn up too (press <strong>Refresh</strong>).</li>
           <li><strong>Make picks link</strong> makes a link for one model. They see every set and tap a heart on their favourites, without signing in. Their picks show here as hearts with their name, and <strong>♥ Picked</strong> in the bucket shows just those.</li>
